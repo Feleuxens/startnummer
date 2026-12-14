@@ -12,8 +12,14 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
+# The runtime filesystem is read-only, so ship bytecode instead of recompiling
+# every module in each process, including the frequent healthcheck probes. The
+# official Python images remove the standard library's bytecode.
+RUN python -m compileall -q -x '/(test|idlelib|lib2to3)/' \
+    "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
 
 FROM base AS api-deps
+ENV UV_COMPILE_BYTECODE=1
 COPY --from=uv /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -51,6 +57,7 @@ RUN groupadd --gid 1000 startnummer \
 COPY startnummer/ startnummer/
 COPY migrations/ migrations/
 COPY alembic.ini ./
+RUN python -m compileall -q startnummer migrations
 COPY --from=frontend /app/startnummer-web/dist/ startnummer-web/dist/
 ENV PYTHONPATH=/app HOME=/data/models
 USER 1000:1000
