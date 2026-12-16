@@ -331,6 +331,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/integrations/leafshutter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leafshutter Status */
+        get: operations["leafshutter_status_api_admin_integrations_leafshutter_get"];
+        /** Save Leafshutter */
+        put: operations["save_leafshutter_api_admin_integrations_leafshutter_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/leafshutter/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Leafshutter */
+        post: operations["test_leafshutter_api_admin_integrations_leafshutter_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batches": {
         parameters: {
             query?: never;
@@ -707,6 +742,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/batches/{batch_id}/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Target */
+        put: operations["set_target_api_batches__batch_id__target_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batches/{batch_id}/apply": {
         parameters: {
             query?: never;
@@ -1028,6 +1080,7 @@ export interface components {
             roster: components["schemas"]["EntryList"];
             /** Photos */
             photos: components["schemas"]["Photo"][];
+            target: components["schemas"]["PublishTarget"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1132,7 +1185,15 @@ export interface components {
             revision: number;
             /** Display Name */
             display_name: string;
-            change: components["schemas"]["DescriptionWrite"];
+            /**
+             * Kind
+             * @default update
+             * @enum {string}
+             */
+            kind: "update" | "create";
+            change?: components["schemas"]["DescriptionWrite"] | null;
+            /** Description */
+            description?: string | null;
         };
         /** CheveretoConnection */
         CheveretoConnection: {
@@ -1156,6 +1217,13 @@ export interface components {
             username: string;
             /** Password */
             password?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Remove Api Key
+             * @default false
+             */
+            remove_api_key: boolean;
         };
         /** Confident[Athlete] */
         Confident_Athlete_: {
@@ -1203,6 +1271,11 @@ export interface components {
              * @default Connection and Chevereto 4.5.9 schema verified. No descriptions were written.
              */
             message: string;
+            /**
+             * Uploads
+             * @default false
+             */
+            uploads: boolean;
         };
         /** DescriptionWrite */
         DescriptionWrite: {
@@ -1214,14 +1287,22 @@ export interface components {
         };
         /** Destination */
         Destination: {
+            /**
+             * Gallery
+             * @default chevereto
+             * @enum {string}
+             */
+            gallery: "chevereto" | "leafshutter";
             /** Instance */
             instance: string;
             /** Image Id */
-            image_id: number;
+            image_id: number | string;
             /** Page Url */
             page_url: string;
             /** Gallery Identity */
             gallery_identity?: string | null;
+            /** Album Id */
+            album_id?: string | null;
         };
         /** DisciplineAssignment */
         DisciplineAssignment: {
@@ -1370,6 +1451,21 @@ export interface components {
             /** Propagation Unavailable Reason */
             propagation_unavailable_reason?: string | null;
         };
+        /** GalleryInfo */
+        GalleryInfo: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chevereto" | "leafshutter";
+            /** Url */
+            url: string;
+            /**
+             * Creates
+             * @default false
+             */
+            creates: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1461,6 +1557,11 @@ export interface components {
              * @default false
              */
             password_set: boolean;
+            /**
+             * Api Key Set
+             * @default false
+             */
+            api_key_set: boolean;
             /**
              * Encryption Ready
              * @default false
@@ -1595,6 +1696,67 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "failed" | "done" | "cancelled";
+        /** LeafshutterConnection */
+        LeafshutterConnection: {
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /** Url */
+            url: string;
+            /** Token */
+            token?: string | null;
+        };
+        /** LeafshutterStatus */
+        LeafshutterStatus: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "environment" | "administration";
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Configured
+             * @default false
+             */
+            configured: boolean;
+            /**
+             * Editable
+             * @default false
+             */
+            editable: boolean;
+            /** Url */
+            url?: string | null;
+            /**
+             * Token Set
+             * @default false
+             */
+            token_set: boolean;
+            /**
+             * Encryption Ready
+             * @default false
+             */
+            encryption_ready: boolean;
+            /** Error */
+            error?: string | null;
+        };
+        /** LeafshutterTest */
+        LeafshutterTest: {
+            /** Scopes */
+            scopes: {
+                [key: string]: boolean;
+            };
+            /**
+             * Message
+             * @default Token and scopes verified. No descriptions were written.
+             */
+            message: string;
+        };
         /** Login */
         Login: {
             /** Username */
@@ -1671,9 +1833,12 @@ export interface components {
              * @default false
              */
             date_taken_read: boolean;
+            source: components["schemas"]["PhotoSource"];
             destination: components["schemas"]["Destination"] | null;
             /** Current Description */
             current_description: string | null;
+            /** Placements */
+            placements: components["schemas"]["Placement"][];
             analysis: components["schemas"]["AnalysisDocument"] | null;
             /** Proposal */
             proposal: string | null;
@@ -1701,6 +1866,52 @@ export interface components {
              * @default false
              */
             conflicts_resolved: boolean;
+        };
+        /**
+         * PhotoCreate
+         * @description Upload a photo to a gallery that doesn't have it yet.
+         */
+        PhotoCreate: {
+            target: components["schemas"]["PublishTarget"];
+            /** Album Id */
+            album_id: string;
+            /** Filename */
+            filename: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Blob Key */
+            blob_key: string;
+            /** Description */
+            description: string | null;
+            /** External Id */
+            external_id: string;
+            /** Date Modified */
+            date_modified?: string | null;
+            /** Upload Ref */
+            upload_ref?: string | null;
+        };
+        /**
+         * PhotoSource
+         * @description Where a photo came from; it never changes after import.
+         */
+        PhotoSource: {
+            /**
+             * Kind
+             * @default upload
+             * @enum {string}
+             */
+            kind: "upload" | "chevereto" | "leafshutter";
+            /** Gallery Key */
+            gallery_key?: string | null;
+        };
+        /**
+         * Placement
+         * @description A photo in one gallery, with the description Startnummer last saw there.
+         */
+        Placement: {
+            destination: components["schemas"]["Destination"];
+            /** Current Description */
+            current_description?: string | null;
         };
         /** PropagationApply */
         PropagationApply: {
@@ -1818,7 +2029,14 @@ export interface components {
             photo_id: string;
             /** Revision */
             revision: number;
-            change: components["schemas"]["DescriptionWrite"];
+            /**
+             * Kind
+             * @default update
+             * @enum {string}
+             */
+            kind: "update" | "create";
+            change: components["schemas"]["DescriptionWrite"] | null;
+            create: components["schemas"]["PhotoCreate"] | null;
             result: components["schemas"]["WriteResult"];
             /**
              * Restored
@@ -1830,6 +2048,25 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * PublishTarget
+         * @description The gallery a batch publishes to, and the album new photos go to there.
+         */
+        PublishTarget: {
+            /**
+             * Gallery
+             * @enum {string}
+             */
+            gallery: "chevereto" | "leafshutter";
+            /** Instance */
+            instance: string;
+            /** Album Id */
+            album_id?: string | null;
+            /** Album Url */
+            album_url?: string | null;
+            /** Album Title */
+            album_title?: string | null;
         };
         /** Registration */
         Registration: {
@@ -1912,6 +2149,8 @@ export interface components {
             username: string;
             /** Gallery Url */
             gallery_url?: string | null;
+            /** Galleries */
+            galleries?: components["schemas"]["GalleryInfo"][];
             /**
              * Is Admin
              * @default false
@@ -1993,6 +2232,25 @@ export interface components {
             /** Face Session Id */
             face_session_id?: string | null;
         };
+        /**
+         * TargetChoice
+         * @description Publish a batch to this gallery; expected is the current target's key.
+         */
+        TargetChoice: {
+            /** Expected */
+            expected?: string | null;
+            /**
+             * Gallery
+             * @enum {string}
+             */
+            gallery: "chevereto" | "leafshutter";
+            /** Instance */
+            instance: string;
+            /** Album Url */
+            album_url?: string | null;
+            /** Album Title */
+            album_title?: string | null;
+        };
         /** UserInfo */
         UserInfo: {
             /**
@@ -2047,6 +2305,7 @@ export interface components {
             live_value?: string | null;
             /** Error */
             error?: string | null;
+            destination?: components["schemas"]["Destination"] | null;
         };
         /**
          * WriteState
@@ -2704,6 +2963,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegrationStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leafshutter_status_api_admin_integrations_leafshutter_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeafshutterStatus"];
+                };
+            };
+        };
+    };
+    save_leafshutter_api_admin_integrations_leafshutter_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeafshutterConnection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeafshutterStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_leafshutter_api_admin_integrations_leafshutter_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LeafshutterConnection"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeafshutterTest"];
                 };
             };
             /** @description Validation Error */
@@ -3535,6 +3880,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangePreview"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_target_api_batches__batch_id__target_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"];
                 };
             };
             /** @description Validation Error */

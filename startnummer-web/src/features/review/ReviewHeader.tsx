@@ -7,6 +7,7 @@ import { approved } from './model';
 export default function ReviewHeader({
   view,
   canPublish,
+  canCreate,
   busy,
   running,
   changes,
@@ -18,6 +19,8 @@ export default function ReviewHeader({
 }: {
   view: BatchView;
   canPublish: boolean;
+  // A gallery that can receive new photos needs no approved caption to publish.
+  canCreate: boolean;
   busy: boolean;
   running: boolean;
   changes: UnsavedChanges;
@@ -86,7 +89,7 @@ export default function ReviewHeader({
           {canPublish && (
             <button
               className="primary"
-              disabled={busy || running || !approvedCount}
+              disabled={busy || running || !(approvedCount || canCreate)}
               onClick={onPreview}
             >
               Preview Apply

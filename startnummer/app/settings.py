@@ -49,6 +49,9 @@ class Settings:
     roster_hosts: tuple[str, ...] = ("ergebnisse.leichtathletik.de",)
     chevereto_url: str | None = None
     chevereto_dsn: str | None = None
+    chevereto_api_key: str | None = None
+    leafshutter_url: str | None = None
+    leafshutter_token: str | None = None
     integration_key: str | None = None
     cookie_secure: bool = True
     max_file_bytes: int = 50 * 1024 * 1024
@@ -77,6 +80,9 @@ class Settings:
             roster_hosts=tuple(os.environ.get("STARTNUMMER_ROSTER_HOSTS", "ergebnisse.leichtathletik.de").split(",")),
             chevereto_url=os.environ.get("STARTNUMMER_CHEVERETO_URL"),
             chevereto_dsn=os.environ.get("STARTNUMMER_CHEVERETO_DSN"),
+            chevereto_api_key=os.environ.get("STARTNUMMER_CHEVERETO_API_KEY") or None,
+            leafshutter_url=os.environ.get("STARTNUMMER_LEAFSHUTTER_URL"),
+            leafshutter_token=os.environ.get("STARTNUMMER_LEAFSHUTTER_TOKEN"),
             integration_key=os.environ.get("STARTNUMMER_INTEGRATION_KEY"),
             cookie_secure=boolean_setting("STARTNUMMER_COOKIE_SECURE", True),
             session_ttl=integer_setting("STARTNUMMER_FACE_SESSION_TTL", 3600),

@@ -38,10 +38,16 @@ class Gallery(FakeGallery):
         self.identity = None
         self.allow_legacy = False
         self.probes = 0
+        self.api_key = None
+        self.key_probes = []
 
     def probe(self):
         self.probes += 1
         return {"identity": self.actual_identity, "version": "4.5.9"}
+
+    def probe_key(self):
+        self.key_probes.append(self.api_key)
+        return 3
 
     def album(self, url):
         name, photos = super().album(url)
@@ -102,6 +108,44 @@ def test_encrypted_connection_survives_restart_and_preserves_password_without_ec
         again.save(request)
     other = Integrations(service.store, replace(manager.settings, owner_id=uuid4()), factory=factory)
     assert not other.status().configured
+
+
+API_KEY = "chv_synthetic_" + "r" * 64 + "_" + "a" * 64
+
+
+def test_api_key_is_encrypted_kept_when_blank_and_removable(environment):
+    service, _ = environment
+    manager, factory = configured(service)
+    tested = manager.test(draft(api_key=API_KEY))
+    assert tested.uploads and "API key verified" in tested.message
+    status = manager.save(draft(api_key=API_KEY))
+    assert status.api_key_set and API_KEY not in status.model_dump_json()
+    assert factory.gallery.key_probes == [API_KEY, API_KEY]
+    with service.store.transaction() as session:
+        stored = session.get(IntegrationRow, service.settings.owner_id).credentials
+        assert API_KEY not in stored
+        assert json.loads(Fernet(KEY.encode()).decrypt(stored.encode()))["api_key"] == API_KEY
+    assert manager.creates() and manager.snapshot().api_key == API_KEY
+    kept = manager.save(draft().model_copy(update={"revision": 1, "password": None}))
+    assert kept.api_key_set and manager.snapshot().api_key == API_KEY
+    removed = manager.save(draft().model_copy(update={"revision": 2, "password": None, "remove_api_key": True}))
+    assert not removed.api_key_set and not manager.creates() and manager.snapshot().api_key is None
+    with pytest.raises(ValueError, match="starts with chv_"):
+        draft(api_key="lsh_wrong")
+
+
+def test_environment_api_key_belongs_to_the_environment_connection(environment):
+    service, _ = environment
+    settings = replace(
+        service.settings,
+        chevereto_url=URL,
+        chevereto_dsn="mysql://user:password@db.test/gallery",
+        chevereto_api_key=API_KEY,
+        integration_key=KEY,
+    )
+    manager = Integrations(service.store, settings, factory=Factory())
+    assert manager.status().api_key_set and manager.creates()
+    assert manager.snapshot().api_key == API_KEY
 
 
 @pytest.mark.parametrize("url,dsn", [(URL, None), (None, "mysql://user:password@db.test/gallery"), ("", "")])

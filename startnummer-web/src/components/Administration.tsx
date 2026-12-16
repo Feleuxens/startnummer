@@ -4,6 +4,7 @@ import type { components } from '../api/schema';
 import { api, message, unwrap } from '../api/client';
 import UserManagement from '../features/accounts/UserManagement';
 import CheveretoIntegration from '../features/integrations/CheveretoIntegration';
+import LeafshutterIntegration from '../features/integrations/LeafshutterIntegration';
 
 type Schema = components['schemas'];
 const MiB = 1024 * 1024;
@@ -30,6 +31,8 @@ export default function Administration({
   const [busy, setBusy] = useState(false);
   const dirty = useRef(false);
   const integrationDirty = useRef(false);
+  const cheveretoDirty = useRef(false);
+  const leafshutterDirty = useRef(false);
   const accountsDirty = useRef(false);
   const alive = useRef(true);
   async function refresh() {
@@ -148,8 +151,17 @@ export default function Administration({
             <h2 id="integrations-title">Configured integrations</h2>
             <CheveretoIntegration
               onDirty={(value) => {
-                integrationDirty.current = value;
-                onDirty(dirty.current || accountsDirty.current || value);
+                cheveretoDirty.current = value;
+                integrationDirty.current = value || leafshutterDirty.current;
+                onDirty(dirty.current || accountsDirty.current || integrationDirty.current);
+              }}
+              onChanged={onIntegrationChange}
+            />
+            <LeafshutterIntegration
+              onDirty={(value) => {
+                leafshutterDirty.current = value;
+                integrationDirty.current = value || cheveretoDirty.current;
+                onDirty(dirty.current || accountsDirty.current || integrationDirty.current);
               }}
               onChanged={onIntegrationChange}
             />
@@ -264,7 +276,7 @@ export default function Administration({
             </p>
             <p className="muted">
               Startnummer's database connection and storage paths remain in server configuration.
-              Restore requires an empty destination and does not change Chevereto.
+              Restore requires an empty destination and does not change any gallery.
             </p>
           </section>
         </>

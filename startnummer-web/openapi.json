@@ -738,6 +738,105 @@
         }
       }
     },
+    "/api/admin/integrations/leafshutter": {
+      "get": {
+        "summary": "Leafshutter Status",
+        "operationId": "leafshutter_status_api_admin_integrations_leafshutter_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeafshutterStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save Leafshutter",
+        "operationId": "save_leafshutter_api_admin_integrations_leafshutter_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeafshutterConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeafshutterStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/integrations/leafshutter/test": {
+      "post": {
+        "summary": "Test Leafshutter",
+        "operationId": "test_leafshutter_api_admin_integrations_leafshutter_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LeafshutterConnection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeafshutterTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/batches": {
       "get": {
         "summary": "List Batches",
@@ -1923,6 +2022,56 @@
         }
       }
     },
+    "/api/batches/{batch_id}/target": {
+      "put": {
+        "summary": "Set Target",
+        "operationId": "set_target_api_batches__batch_id__target_put",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/batches/{batch_id}/apply": {
       "post": {
         "summary": "Apply",
@@ -2839,6 +2988,16 @@
             "type": "array",
             "title": "Photos"
           },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2856,6 +3015,7 @@
           "album",
           "roster",
           "photos",
+          "target",
           "created_at",
           "updated_at"
         ],
@@ -3125,16 +3285,42 @@
             "type": "string",
             "title": "Display Name"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update",
+              "create"
+            ],
+            "title": "Kind",
+            "default": "update"
+          },
           "change": {
-            "$ref": "#/components/schemas/DescriptionWrite"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DescriptionWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           }
         },
         "type": "object",
         "required": [
           "photo_id",
           "revision",
-          "display_name",
-          "change"
+          "display_name"
         ],
         "title": "ChangePreview"
       },
@@ -3189,6 +3375,24 @@
               }
             ],
             "title": "Password"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "remove_api_key": {
+            "type": "boolean",
+            "title": "Remove Api Key",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -3348,6 +3552,11 @@
             "type": "string",
             "title": "Message",
             "default": "Connection and Chevereto 4.5.9 schema verified. No descriptions were written."
+          },
+          "uploads": {
+            "type": "boolean",
+            "title": "Uploads",
+            "default": false
           }
         },
         "type": "object",
@@ -3394,13 +3603,28 @@
       },
       "Destination": {
         "properties": {
+          "gallery": {
+            "type": "string",
+            "enum": [
+              "chevereto",
+              "leafshutter"
+            ],
+            "title": "Gallery",
+            "default": "chevereto"
+          },
           "instance": {
             "type": "string",
             "title": "Instance"
           },
           "image_id": {
-            "type": "integer",
-            "exclusiveMinimum": 0.0,
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
             "title": "Image Id"
           },
           "page_url": {
@@ -3417,6 +3641,17 @@
               }
             ],
             "title": "Gallery Identity"
+          },
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Id"
           }
         },
         "type": "object",
@@ -3924,6 +4159,33 @@
         ],
         "title": "FaceView"
       },
+      "GalleryInfo": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chevereto",
+              "leafshutter"
+            ],
+            "title": "Kind"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "creates": {
+            "type": "boolean",
+            "title": "Creates",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "url"
+        ],
+        "title": "GalleryInfo"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4107,6 +4369,11 @@
           "password_set": {
             "type": "boolean",
             "title": "Password Set",
+            "default": false
+          },
+          "api_key_set": {
+            "type": "boolean",
+            "title": "Api Key Set",
             "default": false
           },
           "encryption_ready": {
@@ -4355,6 +4622,126 @@
         ],
         "title": "JobState"
       },
+      "LeafshutterConnection": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "default": 0
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "LeafshutterConnection"
+      },
+      "LeafshutterStatus": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "environment",
+              "administration"
+            ],
+            "title": "Source"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "default": false
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable",
+            "default": false
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "token_set": {
+            "type": "boolean",
+            "title": "Token Set",
+            "default": false
+          },
+          "encryption_ready": {
+            "type": "boolean",
+            "title": "Encryption Ready",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "LeafshutterStatus"
+      },
+      "LeafshutterTest": {
+        "properties": {
+          "scopes": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Scopes"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Token and scopes verified. No descriptions were written."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scopes"
+        ],
+        "title": "LeafshutterTest"
+      },
       "Login": {
         "properties": {
           "username": {
@@ -4505,6 +4892,9 @@
             "title": "Date Taken Read",
             "default": false
           },
+          "source": {
+            "$ref": "#/components/schemas/PhotoSource"
+          },
           "destination": {
             "anyOf": [
               {
@@ -4525,6 +4915,13 @@
               }
             ],
             "title": "Current Description"
+          },
+          "placements": {
+            "items": {
+              "$ref": "#/components/schemas/Placement"
+            },
+            "type": "array",
+            "title": "Placements"
           },
           "analysis": {
             "anyOf": [
@@ -4603,8 +5000,10 @@
           "date_modified",
           "date_taken",
           "date_taken_read",
+          "source",
           "destination",
           "current_description",
+          "placements",
           "analysis",
           "proposal",
           "caption",
@@ -4615,6 +5014,131 @@
           "conflicts_resolved"
         ],
         "title": "Photo"
+      },
+      "PhotoCreate": {
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/PublishTarget"
+          },
+          "album_id": {
+            "type": "string",
+            "title": "Album Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type"
+          },
+          "blob_key": {
+            "type": "string",
+            "title": "Blob Key"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "date_modified": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Modified"
+          },
+          "upload_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "album_id",
+          "filename",
+          "mime_type",
+          "blob_key",
+          "description",
+          "external_id"
+        ],
+        "title": "PhotoCreate",
+        "description": "Upload a photo to a gallery that doesn't have it yet."
+      },
+      "PhotoSource": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "chevereto",
+              "leafshutter"
+            ],
+            "title": "Kind",
+            "default": "upload"
+          },
+          "gallery_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallery Key"
+          }
+        },
+        "type": "object",
+        "title": "PhotoSource",
+        "description": "Where a photo came from; it never changes after import."
+      },
+      "Placement": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/Destination"
+          },
+          "current_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination"
+        ],
+        "title": "Placement",
+        "description": "A photo in one gallery, with the description Startnummer last saw there."
       },
       "PropagationApply": {
         "properties": {
@@ -4947,8 +5471,34 @@
             "type": "integer",
             "title": "Revision"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update",
+              "create"
+            ],
+            "title": "Kind",
+            "default": "update"
+          },
           "change": {
-            "$ref": "#/components/schemas/DescriptionWrite"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DescriptionWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "create": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "result": {
             "$ref": "#/components/schemas/WriteResult"
@@ -4971,12 +5521,70 @@
           "batch_id",
           "photo_id",
           "revision",
+          "kind",
           "change",
+          "create",
           "result",
           "restored",
           "created_at"
         ],
         "title": "Publication"
+      },
+      "PublishTarget": {
+        "properties": {
+          "gallery": {
+            "type": "string",
+            "enum": [
+              "chevereto",
+              "leafshutter"
+            ],
+            "title": "Gallery"
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance"
+          },
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Id"
+          },
+          "album_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Url"
+          },
+          "album_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gallery",
+          "instance"
+        ],
+        "title": "PublishTarget",
+        "description": "The gallery a batch publishes to, and the album new photos go to there."
       },
       "Registration": {
         "properties": {
@@ -5187,6 +5795,13 @@
               }
             ],
             "title": "Gallery Url"
+          },
+          "galleries": {
+            "items": {
+              "$ref": "#/components/schemas/GalleryInfo"
+            },
+            "type": "array",
+            "title": "Galleries"
           },
           "is_admin": {
             "type": "boolean",
@@ -5411,6 +6026,68 @@
         ],
         "title": "SubjectEdit"
       },
+      "TargetChoice": {
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "gallery": {
+            "type": "string",
+            "enum": [
+              "chevereto",
+              "leafshutter"
+            ],
+            "title": "Gallery"
+          },
+          "instance": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Instance"
+          },
+          "album_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Url"
+          },
+          "album_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gallery",
+          "instance"
+        ],
+        "title": "TargetChoice",
+        "description": "Publish a batch to this gallery; expected is the current target's key."
+      },
       "UserInfo": {
         "properties": {
           "id": {
@@ -5541,6 +6218,16 @@
               }
             ],
             "title": "Error"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Destination"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

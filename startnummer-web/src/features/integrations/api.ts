@@ -11,3 +11,10 @@ export const confirmLegacy = async (revision: number) =>
   unwrap(
     await api.POST('/api/admin/integrations/chevereto/confirm-legacy', { body: { revision } }),
   );
+
+const leafshutter = '/api/admin/integrations/leafshutter';
+export const getLeafshutter = async () => unwrap(await api.GET(leafshutter));
+export const saveLeafshutter = async (body: Schema['LeafshutterConnection']) =>
+  unwrap(await api.PUT(leafshutter, { body }));
+export const testLeafshutter = async (body?: Schema['LeafshutterConnection']) =>
+  unwrap(await api.POST('/api/admin/integrations/leafshutter/test', { body }));

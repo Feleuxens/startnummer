@@ -23,9 +23,17 @@ class Login(Input):
     password: str
 
 
+class GalleryInfo(BaseModel):
+    kind: Literal["chevereto", "leafshutter"]
+    url: str
+    # Whether Apply can add photos the gallery doesn't have yet.
+    creates: bool = False
+
+
 class SessionInfo(BaseModel):
     username: str
     gallery_url: str | None = None
+    galleries: list[GalleryInfo] = Field(default_factory=list)
     is_admin: bool = False
 
 
@@ -97,6 +105,62 @@ class AccountAdministration(RegistrationPolicy):
     invitations: list[InvitationInfo]
 
 
+def valid_gallery_url(value):
+    from urllib.parse import urlparse
+
+    parsed = urlparse(value)
+    port = parsed.port
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or (port is not None and port < 1)
+    ):
+        raise ValueError("Use an HTTP or HTTPS gallery URL without credentials, a query, or a fragment")
+    return value.rstrip("/")
+
+
+class LeafshutterConnection(Input):
+    revision: int = Field(default=0, ge=0)
+    url: str = Field(min_length=1, max_length=2048)
+    token: SecretStr | None = None
+
+    @field_validator("url")
+    @classmethod
+    def gallery_url(cls, value):
+        return valid_gallery_url(value)
+
+    @field_validator("token")
+    @classmethod
+    def api_token(cls, value):
+        if value is not None and (
+            not value.get_secret_value().startswith("lsh_")
+            or len(value.get_secret_value()) > 200
+            or any(char.isspace() for char in value.get_secret_value())
+        ):
+            raise ValueError("Paste a Leafshutter API token; it starts with lsh_")
+        return value
+
+
+class LeafshutterStatus(BaseModel):
+    source: Literal["environment", "administration"]
+    revision: int = 0
+    configured: bool = False
+    editable: bool = False
+    url: str | None = None
+    token_set: bool = False
+    encryption_ready: bool = False
+    error: str | None = None
+
+
+class LeafshutterTest(BaseModel):
+    scopes: dict[str, bool]
+    message: str = "Token and scopes verified. No descriptions were written."
+
+
 class CheveretoConnection(Input):
     revision: int = Field(default=0, ge=0)
     url: str = Field(min_length=1, max_length=2048)
@@ -105,25 +169,25 @@ class CheveretoConnection(Input):
     database: str = Field(min_length=1, max_length=255)
     username: str = Field(min_length=1, max_length=255)
     password: SecretStr | None = None
+    # A user's API key for adding photos. Blank keeps the saved key.
+    api_key: SecretStr | None = None
+    remove_api_key: bool = False
+
+    @field_validator("api_key")
+    @classmethod
+    def chevereto_key(cls, value):
+        if value is not None and (
+            not value.get_secret_value().startswith("chv_")
+            or len(value.get_secret_value()) > 300
+            or any(char.isspace() for char in value.get_secret_value())
+        ):
+            raise ValueError("Paste a Chevereto API key; it starts with chv_")
+        return value
 
     @field_validator("url")
     @classmethod
     def gallery_url(cls, value):
-        from urllib.parse import urlparse
-
-        parsed = urlparse(value)
-        port = parsed.port
-        if (
-            parsed.scheme not in {"http", "https"}
-            or not parsed.hostname
-            or parsed.username
-            or parsed.password
-            or parsed.query
-            or parsed.fragment
-            or (port is not None and port < 1)
-        ):
-            raise ValueError("Use an HTTP or HTTPS gallery URL without credentials, a query, or a fragment")
-        return value.rstrip("/")
+        return valid_gallery_url(value)
 
     @field_validator("host")
     @classmethod
@@ -144,6 +208,7 @@ class IntegrationStatus(BaseModel):
     database: str = ""
     username: str = ""
     password_set: bool = False
+    api_key_set: bool = False
     encryption_ready: bool = False
     error: str | None = None
     legacy_photos: int = 0
@@ -153,6 +218,8 @@ class IntegrationStatus(BaseModel):
 class ConnectionTest(BaseModel):
     version: str
     message: str = "Connection and Chevereto 4.5.9 schema verified. No descriptions were written."
+    # Set when an API key was checked: photos can be added.
+    uploads: bool = False
 
 
 class IntegrationRevision(Input):
@@ -228,6 +295,27 @@ class DisciplineOption(BaseModel):
     value: AthleticsDiscipline
     de: str | None
     en: str | None
+
+
+class TargetChoice(Input):
+    """Publish a batch to this gallery; expected is the current target's key."""
+
+    expected: str | None = Field(default=None, max_length=2100)
+    gallery: Literal["chevereto", "leafshutter"]
+    instance: str = Field(min_length=1, max_length=2048)
+    # Leafshutter: an existing album for new photos, or the title of a new one.
+    album_url: str | None = Field(default=None, max_length=2048)
+    album_title: str | None = Field(default=None, max_length=200)
+
+    @field_validator("album_title")
+    @classmethod
+    def album_name(cls, value):
+        return (value or "").strip() or None
+
+    @field_validator("instance")
+    @classmethod
+    def gallery_url(cls, value):
+        return valid_gallery_url(value)
 
 
 class Selection(Input):
@@ -358,7 +446,10 @@ class ChangePreview(BaseModel):
     photo_id: UUID
     revision: int
     display_name: str
-    change: DescriptionWrite
+    kind: Literal["update", "create"] = "update"
+    # Updates: the description change. Creates: the description the new photo gets.
+    change: DescriptionWrite | None = None
+    description: str | None = None
 
 
 class FaceBox(BaseModel):

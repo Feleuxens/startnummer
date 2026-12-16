@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+import httpx
 from cryptography.fernet import Fernet
 from sqlalchemy import create_engine
 
@@ -16,6 +17,7 @@ from startnummer.adapters.blob.filesystem import FilesystemBlobStore
 from startnummer.adapters.db.schema import Base
 from startnummer.adapters.db.store import Store
 from startnummer.adapters.face.sessions import FaceSessions
+from startnummer.adapters.leafshutter import Leafshutter
 from startnummer.app.api import create_app
 from startnummer.app.services import InputPhoto
 from startnummer.app.settings import Settings
@@ -26,6 +28,7 @@ from startnummer.core.models import Confident, Subject
 from startnummer.core.record import AnalysisRecord
 from startnummer.core.sports.athletics import AthleticsDiscipline, AthleticsEvent
 from tests.test_entrylist_parser import results_html
+from tests.test_leafshutter import UploadingLeafshutter
 from tests.test_photo_dates import dated_image
 from tests.test_workflow import HTML, Detector, Faces, FakeGallery, Ocr, image_bytes
 
@@ -57,11 +60,18 @@ def create_fixture():
     private_server = session_server(sessions, settings.worker_secret, 0, state=lambda: worker.state)
     settings = replace(settings, worker_url=f"http://127.0.0.1:{private_server.server_port}")
     gallery = FakeGallery()
+    # Accepts any API key, like a Chevereto that knows it.
+    gallery.probe_key = lambda: 3
 
     def gallery_factory(url, dsn):
         if "unreachable.test" in dsn:
             raise WorkflowError("Could not read the Chevereto database; check the connection and schema")
         return gallery
+
+    leafshutter = UploadingLeafshutter()
+
+    def leafshutter_factory(url, token):
+        return Leafshutter(url, token, transport=httpx.MockTransport(leafshutter))
 
     def fetch(url, *, roster=False):
         if roster:
@@ -74,6 +84,7 @@ def create_fixture():
         blobs=blobs,
         sessions=sessions,
         integration_factory=gallery_factory,
+        leafshutter_factory=leafshutter_factory,
         fetch=fetch,
     )
     if onboarding:

@@ -11,13 +11,13 @@ export default function ImportBatch({
   action,
   onImported,
   busy,
-  gallery,
+  galleries,
   canUseGallery,
 }: {
   action: RunAction;
   onImported: (id: string) => Promise<void>;
   busy: boolean;
-  gallery: string;
+  galleries: Schema['GalleryInfo'][];
   canUseGallery: boolean;
 }) {
   const [photoSource, setPhotoSource] = useState(canUseGallery ? 'gallery' : 'files');
@@ -121,7 +121,7 @@ export default function ImportBatch({
                   disabled={busy}
                   onChange={() => changePhotoSource('gallery')}
                 />{' '}
-                Chevereto album
+                Gallery album
               </label>
               <label>
                 <input
@@ -141,7 +141,11 @@ export default function ImportBatch({
                 name="gallery_url"
                 type="url"
                 placeholder={
-                  gallery ? `${gallery}/album/…` : 'Configure a gallery to import an album'
+                  galleries.length
+                    ? galleries
+                        .map((g) => `${g.url}/${g.kind === 'leafshutter' ? 'a' : 'album'}/…`)
+                        .join(' or ')
+                    : 'Configure a gallery to import an album'
                 }
                 required
                 disabled={busy}

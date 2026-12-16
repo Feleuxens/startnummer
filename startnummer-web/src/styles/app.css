@@ -974,7 +974,58 @@ button.face-box.chosen {
 }
 .apply-dialog > .actions {
   justify-content: flex-end;
+  align-items: center;
   margin-top: 24px;
+}
+.apply-dialog > .actions progress {
+  flex: 1;
+  max-width: 240px;
+}
+.publish-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid var(--control);
+}
+.publish-target a,
+.photo-places a {
+  text-decoration: underline;
+}
+.publish-target > form {
+  width: 100%;
+}
+.target-picker fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.target-picker legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.target-picker label.check-row {
+  font-weight: 400;
+}
+.target-album {
+  display: grid;
+  gap: 10px;
+  padding-left: 26px;
+}
+.target-picker .actions {
+  justify-content: flex-end;
+}
+.photo-places {
+  margin-top: 8px;
+  font-size: 12px;
 }
 .album-settings-dialog fieldset {
   border: 0;

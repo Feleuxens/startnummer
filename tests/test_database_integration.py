@@ -149,6 +149,67 @@ def test_mariadb_exact_null_safe_writes_and_restore():
     assert gallery.write(exact.model_copy(update={"expected": "Résumé"})).state is WriteState.APPLIED
 
 
+def test_mariadb_upload_queries_find_the_key_user_album_and_new_photo():
+    dsn = os.environ.get("STARTNUMMER_TEST_MYSQL_DSN")
+    if not dsn:
+        pytest.skip("Set STARTNUMMER_TEST_MYSQL_DSN to an isolated SQL test database")
+    from argon2 import PasswordHasher
+
+    from startnummer.adapters.chevereto import Chevereto
+    from startnummer.core.batch import PhotoCreate, PublishTarget
+
+    if not make_url(dsn).database.startswith("startnummer_test_"):
+        pytest.fail("MariaDB tests require a startnummer_test_* database")
+    gallery = Chevereto("http://gallery.test", dsn, allow_legacy=True)
+    variables = {"crypt_salt": "isolated-synthetic-gallery", "chevereto_version_installed": "4.5.9"}
+    key = f"chv_{gallery.encode(5, variables)}_{'r' * 64}_{'a' * 64}"
+    gallery.api_key = key
+    tables = ("chv_api_keys", "chv_albums", "chv_images")
+    with gallery.connect() as db, db.cursor() as cursor:
+        cursor.execute("CREATE TABLE IF NOT EXISTS chv_variables (variable_name VARCHAR(100), variable_value TEXT)")
+        cursor.execute("DELETE FROM chv_variables")
+        cursor.executemany("INSERT INTO chv_variables VALUES (%s,%s)", list(variables.items()))
+        for table in tables:
+            cursor.execute(f"DROP TABLE IF EXISTS {table}")
+        cursor.execute("CREATE TABLE chv_api_keys (api_key_id INT PRIMARY KEY, api_key_user_id INT, api_key_hash TEXT)")
+        cursor.execute("CREATE TABLE chv_albums (album_id INT PRIMARY KEY, album_name TEXT, album_user_id INT)")
+        cursor.execute(
+            "CREATE TABLE chv_images (image_id INT PRIMARY KEY, image_user_id INT, image_album_id INT, "
+            "image_original_filename TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, image_description TEXT)"
+        )
+        cursor.execute("INSERT INTO chv_api_keys VALUES (5,3,%s)", (PasswordHasher().hash(key),))
+        cursor.execute("INSERT INTO chv_albums VALUES (7,'Club night',3),(8,'Other',4)")
+        cursor.execute("INSERT INTO chv_images VALUES (41,3,7,'img_9.jpg',NULL)")
+        db.commit()
+    try:
+        assert gallery.probe_key() == 3
+        assert gallery.resolve_album(f"http://gallery.test/album/{gallery.encode(7, variables)}")[0] == "7"
+        create = PhotoCreate(
+            target=PublishTarget(gallery="chevereto", instance="http://gallery.test", album_id="7"),
+            album_id="7",
+            filename="IMG_9.jpg",
+            mime_type="image/jpeg",
+            blob_key="key",
+            description="Caption",
+            external_id="startnummer:op",
+        )
+        create.upload_ref = gallery.begin_upload(create, 6)
+        assert create.upload_ref.startswith("41@")
+        # The case-insensitive collation must not match another photo's filename.
+        assert gallery.upload_outcome(create).state is WriteState.PENDING
+        with gallery.connect() as db, db.cursor() as cursor:
+            cursor.execute("INSERT INTO chv_images VALUES (42,3,7,'IMG_9.jpg','Caption')")
+            db.commit()
+        found = gallery.upload_outcome(create)
+        assert found.state is WriteState.APPLIED and found.destination.image_id == 42
+    finally:
+        with gallery.connect() as db, db.cursor() as cursor:
+            # The description test expects its own narrower table.
+            for table in tables:
+                cursor.execute(f"DROP TABLE IF EXISTS {table}")
+            db.commit()
+
+
 def test_postgres_finish_and_new_analysis_serialize_face_lifecycle(postgres):
     import threading
     from concurrent.futures import TimeoutError

@@ -36,7 +36,7 @@ def test_migration_needs_only_its_database_url(configuration, tmp_path, monkeypa
     engine = create_engine(url)
     try:
         with engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "3"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "4"
     finally:
         engine.dispose()
 

@@ -23,7 +23,9 @@ from startnummer.core.batch import Conflict, WorkflowError, now
 CHUNK = 1024 * 1024
 FORMAT = 3
 DATA_TABLES = tuple(table for table in Base.metadata.sorted_tables if table.name not in AUTH_TABLES)
-BACKUP_TABLES = tuple(table for table in DATA_TABLES if table.name != "sn_integrations")
+# Encrypted gallery credentials stay with their installation key.
+CONNECTION_TABLES = {"sn_integrations", "sn_leafshutter_integrations"}
+BACKUP_TABLES = tuple(table for table in DATA_TABLES if table.name not in CONNECTION_TABLES)
 
 
 def reject_face_data(value):
@@ -200,7 +202,8 @@ def validate_archive(archive):
     if references != set(files):
         raise WorkflowError("Backup contains unreferenced photo bytes")
     summary = {key: value for key, value in manifest.items() if key != "files"}
-    tables["sn_integrations"] = []
+    for table in CONNECTION_TABLES:
+        tables[table] = []
     return summary, tables, files
 
 

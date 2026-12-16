@@ -4,7 +4,8 @@
 
 Startnummer helps sports photographers turn photos and an optional competition
 roster into reviewed captions. Import an album, analyze it, correct names and disciplines,
-then apply approved descriptions to existing **Chevereto 4.5.9** images.
+then apply approved descriptions to **Leafshutter** or **Chevereto 4.5.9**. Both can
+also receive photos they don't have yet.
 
 Your photos, roster, names, and captions stay available when you reopen an album.
 Extracted face data is temporary and is discarded when you finish face review.
@@ -20,16 +21,18 @@ through CoreML and the Neural Engine.
 
 ## What you can do
 
-- Import photos from Chevereto or upload JPEG, PNG, and WebP files.
+- Import photos from Leafshutter or Chevereto, or upload JPEG, PNG, and WebP files.
 - Load a roster from a Competitoroverview or Resultoverview URL or HTML file,
   or work without one.
 - Match athletes using bib reads and face matches within the album.
 - Correct a caption, assign a person from the roster, or name a detected face.
 - Assign one discipline to a sequence of photos.
 - Review and approve captions before replacing gallery descriptions.
+- Publish an album to another gallery, such as a Chevereto album or uploaded
+  photos to Leafshutter.
 - Keep private workspaces for several users and invite new accounts.
 
-Chevereto access is administrator-managed. Other users can upload, analyze, and
+Gallery access is administrator-managed. Other users can upload, analyze, and
 review their own photos. Uploaded photos have no gallery destination; Startnummer
 does not match them to existing images by filename.
 
@@ -39,7 +42,8 @@ does not match them to existing images by filename.
 | --------------------------------------------- | -------------------------------------- |
 | Install or build the Docker images            | [Docker quick start](docs/docker.md)   |
 | Import, review, and publish an album          | [Review an album](docs/review.md)      |
-| Connect an existing gallery                   | [Chevereto](docs/chevereto.md)         |
+| Connect Leafshutter                           | [Leafshutter](docs/leafshutter.md)     |
+| Connect Chevereto                             | [Chevereto](docs/chevereto.md)         |
 | Invite users or change registration settings  | [Accounts](docs/accounts.md)           |
 | Set up HTTPS with Nginx                       | [Reverse proxy](docs/reverse-proxy.md) |
 | Check status, change limits, or update        | [Operations](docs/operations.md)       |
@@ -49,7 +53,7 @@ does not match them to existing images by filename.
 | Run the app locally and contribute            | [Development](docs/development.md)     |
 | Understand persistence and face-data handling | [Architecture](docs/architecture.md)   |
 
-Startnummer stores its own data in PostgreSQL, separately from Chevereto's
-MariaDB database. Keep regular [backups](docs/backups.md) of saved work and server
-configuration. Publishing changes existing gallery descriptions only after review
-and confirmation.
+Startnummer stores its own data in PostgreSQL, separately from the gallery's
+database. Keep regular [backups](docs/backups.md) of saved work and server
+configuration. Publishing changes gallery descriptions or adds photos only after
+review and confirmation.

@@ -73,6 +73,13 @@ class IntegrationRow(Base):
     credentials: Mapped[str] = mapped_column(Text)
 
 
+class LeafshutterIntegrationRow(Base):
+    __tablename__ = "sn_leafshutter_integrations"
+    owner_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    credentials: Mapped[str] = mapped_column(Text)
+
+
 class GalleryBindingRow(Base):
     __tablename__ = "sn_gallery_bindings"
     owner_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)

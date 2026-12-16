@@ -2,7 +2,8 @@
 
 Startnummer updates descriptions on existing **Chevereto 4.5.9** images using its
 `chv_` tables. It needs the gallery URL and access to the gallery's MariaDB database.
-Only the administrator can use this connection.
+With an optional API key, it also adds photos that aren't in Chevereto yet. Only the
+administrator can use this connection.
 
 ## Configure the connection in Administration
 
@@ -38,6 +39,34 @@ Keep it separate from the session and worker secrets. If it is lost or changed,
 re-enter the connection under a new key; the old encrypted credentials cannot be
 read without the original key.
 
+## Add photos with an API key
+
+Leave **API key** empty if Startnummer should only update descriptions. To publish
+uploaded photos or a Leafshutter album to Chevereto, add a key:
+
+1. Sign in to Chevereto as the **owner of the album** that should receive the
+   photos.
+2. Open **Settings → API** and copy the key. It starts with `chv_`. Chevereto shows
+   a new key only once; creating another one replaces it.
+3. In Startnummer, paste it into **API key** in the Chevereto connection and choose
+   **Test connection**. You should see "Connection, schema, and API key verified.
+   Nothing was written or uploaded."
+4. Choose **Save connection**.
+
+New photos go only to an existing album owned by the key's user. Startnummer can't
+create Chevereto albums. A Chevereto import adds missing photos back to its own
+album; for other batches, choose the album's address in the Apply dialog. See
+[Publish to another gallery](review.md#publish-to-another-gallery).
+
+Chevereto has no trash, so publishing history offers no undo for an added photo.
+Delete it in Chevereto if it shouldn't be there.
+
+If Chevereto refuses an upload as a duplicate, the same file was uploaded from
+Startnummer's address within the last day. Allow duplicate uploads in Chevereto's
+dashboard upload settings, or use the key of a Chevereto administrator.
+
+To stop adding photos, select **Remove saved API key** and save the connection.
+
 ## Configure the connection through the environment
 
 Set both values in `.env.docker` or the native API's environment:
@@ -47,7 +76,8 @@ STARTNUMMER_CHEVERETO_URL=https://gallery.example.org
 STARTNUMMER_CHEVERETO_DSN=mysql://startnummer:password@gallery-db:3306/chevereto
 ```
 
-Replace the example credentials and URL-encode special characters in the DSN.
+To add photos, also set `STARTNUMMER_CHEVERETO_API_KEY=chv_…`. Replace the example
+credentials and URL-encode special characters in the DSN.
 Use a database account with the permissions needed for reads and description
 updates.
 
@@ -81,4 +111,4 @@ captions, approvals, or descriptions.
 
 [Application backups](backups.md) keep these bindings but exclude connection
 credentials and encryption keys. Reconfigure gallery access after restoring.
-For the publishing workflow and conflict recovery, see [Review an album](review.md#5-apply-descriptions-to-chevereto).
+For the publishing workflow and conflict recovery, see [Review an album](review.md#5-apply-to-the-gallery).

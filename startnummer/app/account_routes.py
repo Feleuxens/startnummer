@@ -46,7 +46,8 @@ def account_routes(app, authentication, settings, service_for):
         service = service_for(user)
         gallery = service.gallery
         url = gallery.public_url() if hasattr(gallery, "public_url") else settings.chevereto_url if gallery else None
-        return {"username": user.username, "is_admin": user.is_admin, "gallery_url": url}
+        galleries = gallery.configured() if hasattr(gallery, "configured") else []
+        return {"username": user.username, "is_admin": user.is_admin, "gallery_url": url, "galleries": galleries}
 
     def signed_in(user, response):
         response.set_cookie(

@@ -29,6 +29,13 @@ open photo. **Approve all eligible** skips unacknowledged uncertainty and previe
 every affected photo, including filtered-out ones. Publishing requires its own
 preview and confirmation.
 
+The Apply dialog names its gallery under **Publish to** and in the confirm label.
+Choosing another gallery or album is an explicit step inside the dialog, saved
+before the preview refreshes; Apply stays disabled while choosing. Count new photos
+apart from description changes. Apply shows its progress, and after a failure the
+preview reloads to show what's left. The photo panel links to each gallery that
+has the photo.
+
 ## Roster and discipline selection
 
 Imports can omit the roster. Keep manual naming and face propagation available;

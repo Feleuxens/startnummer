@@ -260,7 +260,7 @@ export default function Workspace() {
               busy={busy}
               action={action}
               canUseGallery={Boolean(session.is_admin)}
-              gallery={session.gallery_url ?? ''}
+              galleries={session.galleries ?? []}
               onImported={async (id) => {
                 try {
                   await listAlbums();
@@ -283,6 +283,7 @@ export default function Workspace() {
           key={review.generation}
           initial={review}
           canPublish={Boolean(session.is_admin)}
+          galleries={session.galleries ?? []}
           messages={messages}
           active={screen === 'review'}
           disciplines={disciplines}

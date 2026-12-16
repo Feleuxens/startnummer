@@ -3,12 +3,13 @@
 Start with a small album and a competition roster if available. You will import the inputs,
 review the generated captions, and approve the descriptions you want to publish.
 
-To publish to Chevereto, sign in as administrator and [connect the gallery](chevereto.md)
-first. Other accounts can upload and review photos in their own workspace.
+To publish to a gallery, sign in as administrator and connect
+[Chevereto](chevereto.md) or [Leafshutter](leafshutter.md) first. Other accounts can upload and review photos in their own workspace.
 
 ## 1. Import photos
 
-Choose **New batch**. Select a Chevereto album or upload JPEG, PNG, or WebP files.
+Choose **New batch**. Select a **Gallery album** from Chevereto or Leafshutter, or
+upload JPEG, PNG, or WebP files.
 Multi-frame JPEGs (MPO) are supported; Startnummer uses the primary image and
 keeps the original file unchanged.
 
@@ -225,11 +226,58 @@ and photos with unacknowledged uncertainty are excluded; approve those individua
 after review. Replacing a nonempty gallery description requires explicit consent.
 Edits and analysis reruns remove approval.
 
-## 5. Apply descriptions to Chevereto
+## 5. Apply to the gallery
 
-Choose **Preview Apply**, inspect the before/after descriptions, then choose
-**Apply to Chevereto**. Only approved, mapped photos can be published. Publication
-history records an outcome for each photo.
+Choose **Preview Apply**. The dialog shows the gallery under **Publish to**, then
+the current and approved description of each photo. Choose **Apply to Chevereto**
+or **Apply to Leafshutter** to publish. Publication history records an outcome for
+each photo.
+
+A batch publishes to the gallery it was imported from. Uploaded photos aren't in a
+gallery yet, so the dialog asks you to choose one first.
+
+### Publish to another gallery
+
+Choose **Change gallery**, pick a gallery, then choose **Use this gallery**. What
+Apply does depends on whether the gallery already has the photo:
+
+- **The gallery has the photo:** Apply updates its description. Only approved
+  captions are published.
+- **Leafshutter doesn't have the photo:** Apply uploads it, using the original
+  Startnummer stored at import. This covers every photo in the batch. Photos
+  without an approved caption go up without one; approve them later and apply
+  again to add it.
+- **Chevereto doesn't have the photo:** Apply uploads it once the connection has
+  an [API key](chevereto.md#add-photos-with-an-api-key). Without one, the photo is
+  left out.
+
+A photo can be in several galleries. Under the current description, the photo
+panel links to each gallery that has it.
+
+Choose where new photos go under **Album for new photos**:
+
+- **New album** (Leafshutter only) creates a private album with this title on the
+  first Apply that adds photos.
+- **Existing album** takes the album's address, such as
+  `https://photos.example.org/a/club-night`. In Leafshutter, the token's user must
+  be able to manage the album; in Chevereto, the API key's user must own it.
+- **Keep “…”** stays with the album already chosen or created.
+
+A batch imported from a gallery adds missing photos to its own album.
+
+> [!WARNING]
+> Uploaded photos keep all their metadata, including GPS positions. Leafshutter
+> shows visitors only what the album's metadata settings allow; Chevereto keeps or
+> strips metadata according to its upload settings. Check them before you share the
+> album.
+
+Apply sends photos a few at a time and shows its progress. If the connection
+drops, photos already published keep their outcome. Choose **Preview Apply**
+again to see what's left. A retried upload never creates a second copy: Leafshutter
+continues where it stopped. Chevereto first looks for the earlier upload; if it
+can't find it yet, wait a few minutes and choose **Check gallery outcome**.
+
+### Conflicts and restoring
 
 If someone changed a gallery description since import, Startnummer reports a
 conflict. Choose **Load live description for review**, review the refreshed value,
@@ -238,7 +286,10 @@ choose replacement if intended, and approve again.
 After an interrupted or uncertain write, use **Check gallery outcome** before
 retrying. This reads the live value without writing. **Restore previous
 description** succeeds only while the gallery still contains what Startnummer
-wrote. The publishing filters show the latest operation for each photo.
+wrote. For a photo Startnummer uploaded to Leafshutter, **Move new photo to
+trash** moves it to Leafshutter's trash under the same condition; restore it there
+if needed. Chevereto has no trash: delete a photo there yourself. The
+publishing filters show the latest operation for each photo.
 
 ## 6. Finish face review
 

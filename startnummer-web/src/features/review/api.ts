@@ -171,6 +171,14 @@ export const previewApply = async (batchId: string) =>
     }),
   );
 
+export const setTarget = async (batchId: string, body: Schema['TargetChoice']) =>
+  unwrap(
+    await api.PUT('/api/batches/{batch_id}/target', {
+      params: { path: { batch_id: batchId } },
+      body,
+    }),
+  );
+
 export const applyDescriptions = async (batchId: string, photos: Selection[]) =>
   unwrap(
     await api.POST('/api/batches/{batch_id}/apply', {

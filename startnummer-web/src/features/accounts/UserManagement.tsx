@@ -102,8 +102,7 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
             </label>
             <p className="muted">
               Registration is closed by default. Invitations work while it is closed. New accounts
-              are ordinary users with private batches; Chevereto access stays with the
-              administrator.
+              are ordinary users with private batches; gallery access stays with the administrator.
             </p>
             <button disabled={busy || !dirty.current}>Save registration</button>
             <button

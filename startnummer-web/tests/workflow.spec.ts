@@ -448,7 +448,9 @@ test('administrator sees service status and saves revision-checked settings', as
   await expect(page.locator('.topbar')).not.toContainText('Chevereto configured');
   await page.getByRole('button', { name: 'Administration', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Administration', exact: true })).toBeVisible();
-  const integrations = page.getByRole('region', { name: 'Configured integrations', exact: true });
+  const integrations = page
+    .getByRole('region', { name: 'Configured integrations', exact: true })
+    .locator('details', { has: page.locator('.integration-name', { hasText: 'Chevereto' }) });
   const disclosure = integrations.locator('summary');
   await expect(disclosure).toContainText('Configured · Managed by environment');
   await expect(integrations.getByLabel('Database host', { exact: true })).toBeHidden();
@@ -861,7 +863,7 @@ test('import, analyze, name an individual face, save, reopen, approve, apply, an
   await page.getByRole('button', { name: 'Preview Apply', exact: true }).click();
   await page.getByRole('button', { name: 'Apply to Chevereto', exact: true }).click();
   await expect(
-    page.getByText('1 captions applied or unchanged; 0 conflicts or failures.'),
+    page.getByText('1 photo applied or unchanged; 0 conflicts or failures.'),
   ).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Restore previous description' }).click();
@@ -1495,7 +1497,7 @@ test('gallery conflict can be inspected, refreshed, reviewed, and restored', asy
   await page.getByRole('button', { name: 'Preview Apply', exact: true }).click();
   await page.getByRole('button', { name: 'Apply to Chevereto', exact: true }).click();
   await expect(
-    page.getByText('0 captions applied or unchanged; 1 conflicts or failures.'),
+    page.getByText('0 photos applied or unchanged; 1 conflicts or failures.'),
   ).toBeVisible();
   await page.getByRole('combobox', { name: 'Show' }).selectOption('publishing-issues');
   await expect(page.getByRole('region', { name: 'Photo queue' }).getByRole('button')).toHaveCount(
@@ -1518,7 +1520,7 @@ test('gallery conflict can be inspected, refreshed, reviewed, and restored', asy
   await expect(page.getByRole('dialog')).toContainText('Changed in gallery elsewhere');
   await page.getByRole('button', { name: 'Apply to Chevereto', exact: true }).click();
   await expect(
-    page.getByText('1 captions applied or unchanged; 0 conflicts or failures.'),
+    page.getByText('1 photo applied or unchanged; 0 conflicts or failures.'),
   ).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Restore previous description', exact: true }).click();

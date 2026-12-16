@@ -12,6 +12,7 @@ import PhotoEditor from './PhotoEditor';
 import AlbumSettingsDialog from './AlbumSettingsDialog';
 import ApprovalDialog from './ApprovalDialog';
 import ApplyDialog from './ApplyDialog';
+import type { ApplyProgress } from './ApplyDialog';
 import ReviewHeader from './ReviewHeader';
 import PublishingHistory from './PublishingHistory';
 import PhotoViewer from './PhotoViewer';
@@ -19,6 +20,13 @@ import ReviewControls from './ReviewControls';
 import PhotoQueue from './PhotoQueue';
 import { usePhotoSelection } from './usePhotoSelection';
 import { approved, eligible, selection, emptyFaces, sortPhotos } from './model';
+import { createsIn } from './galleries';
+
+function chunk<T>(items: T[], size: number) {
+  const parts: T[][] = [];
+  for (let i = 0; i < items.length; i += size) parts.push(items.slice(i, i + size));
+  return parts;
+}
 
 export type ReviewInput = { view: BatchView; generation: number };
 export type ReviewStatus = { name: string; running: boolean };
@@ -26,6 +34,7 @@ export type ReviewStatus = { name: string; running: boolean };
 type Props = {
   initial: ReviewInput;
   canPublish: boolean;
+  galleries: Schema['GalleryInfo'][];
   messages: ReactNode;
   active: boolean;
   disciplines: Schema['DisciplineOption'][];
@@ -43,6 +52,7 @@ type Props = {
 export default function BatchReview({
   initial,
   canPublish,
+  galleries,
   messages,
   active,
   disciplines,
@@ -68,6 +78,7 @@ export default function BatchReview({
   } | null>(null);
   const [disciplinePhotos, setDisciplinePhotos] = useState<Photo[] | null>(null);
   const [preview, setPreview] = useState<Preview[] | null>(null);
+  const [progress, setProgress] = useState<ApplyProgress | null>(null);
   const [approvalPreview, setApprovalPreview] = useState<{
     batchId: string;
     albumName: string;
@@ -127,25 +138,53 @@ export default function BatchReview({
     changes.requireSaved('Save the current photo before previewing gallery changes.');
     setPreview(await reviewApi.previewApply(batchId));
   }
+  async function chooseTarget(choice: Schema['TargetChoice']) {
+    let saved = false;
+    await action(async () => {
+      await reviewApi.setTarget(batchId, choice);
+      await refresh();
+      setPreview(await reviewApi.previewApply(batchId));
+      saved = true;
+    });
+    return saved;
+  }
   async function applyPreview() {
     if (!batchId || !preview) return;
-    let result: Schema['Publication'][];
+    // Uploads carry whole photos, so they go a few at a time; each request
+    // stays well inside reverse-proxy timeouts and the progress stays honest.
+    const updates = preview.filter((p) => p.kind !== 'create');
+    const creates = preview.filter((p) => p.kind === 'create');
+    const chunks = [...chunk(updates, 50), ...chunk(creates, 3)];
+    const result: Schema['Publication'][] = [];
+    let failed = false;
+    setProgress({ done: 0, total: preview.length });
     try {
-      result = await reviewApi.applyDescriptions(
-        batchId,
-        preview.map((p) => ({ photo_id: p.photo_id, revision: p.revision })),
-      );
+      for (const part of chunks) {
+        result.push(
+          ...(await reviewApi.applyDescriptions(
+            batchId,
+            part.map((p) => ({ photo_id: p.photo_id, revision: p.revision })),
+          )),
+        );
+        setProgress({ done: result.length, total: preview.length });
+      }
+    } catch (failure) {
+      failed = true;
+      throw failure;
     } finally {
-      // An interrupted batch may already have applied some descriptions. Load
-      // its durable outcomes even when the overall HTTP request failed.
+      setProgress(null);
+      // An interrupted Apply may already have published some photos. Load
+      // their durable outcomes even when a request failed, and show what's left.
       await refresh();
+      if (failed) setPreview(await reviewApi.previewApply(batchId));
     }
     setPreview(null);
     const conflicts = result.filter((p) =>
       ['conflict', 'failure'].includes(p.result?.state ?? ''),
     ).length;
+    const done = result.length - conflicts;
     setNotice(
-      `${result.length - conflicts} captions applied or unchanged; ${conflicts} conflicts or failures.`,
+      `${done} ${done === 1 ? 'photo' : 'photos'} applied or unchanged; ${conflicts} conflicts or failures.`,
     );
   }
 
@@ -194,6 +233,7 @@ export default function BatchReview({
         <>
           <ReviewHeader
             canPublish={canPublish}
+            canCreate={galleries.some((g) => g.creates)}
             view={view}
             busy={busy}
             running={running}
@@ -288,6 +328,10 @@ export default function BatchReview({
                 <PhotoEditor
                   key={`${selected.id}:${selected.revision}`}
                   photo={selected}
+                  target={view.batch.target?.gallery ?? null}
+                  targetCreates={
+                    view.batch.target ? createsIn(galleries, view.batch.target.gallery) : false
+                  }
                   roster={view.batch.roster}
                   disciplines={disciplines}
                   subject={subject}
@@ -373,7 +417,7 @@ export default function BatchReview({
               void action(async () => {
                 if (
                   !window.confirm(
-                    `Delete this saved batch and its ${photos.length} local photos? Chevereto images will remain.`,
+                    `Delete this saved batch and its ${photos.length} local photos? Gallery photos will remain.`,
                   )
                 )
                   return;
@@ -460,8 +504,13 @@ export default function BatchReview({
           {preview && (
             <ApplyDialog
               preview={preview}
+              target={view.batch.target}
+              galleries={galleries}
+              albumName={view.batch.album.name}
               busy={busy}
+              progress={progress}
               error={error}
+              onTarget={chooseTarget}
               onClose={() => setPreview(null)}
               onConfirm={() => void action(applyPreview)}
             />

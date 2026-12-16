@@ -7,9 +7,13 @@ import type { PersonToAdd } from './api';
 import SubjectEditor from './SubjectEditor';
 import type { SubjectDraft } from './SubjectEditor';
 import { approved, canApprove } from './model';
+import { galleryNames } from './galleries';
+import type { GalleryKind } from './galleries';
 
 export default function PhotoEditor({
   photo,
+  target,
+  targetCreates,
   roster,
   disciplines,
   subject,
@@ -27,6 +31,10 @@ export default function PhotoEditor({
   onOverrideCaptionName,
 }: {
   photo: Photo;
+  // The gallery the batch publishes to.
+  target: GalleryKind | null;
+  // Whether Apply adds photos the target doesn't have.
+  targetCreates: boolean;
   roster: Schema['EntryList'];
   disciplines: Schema['DisciplineOption'][];
   subject: number | null;
@@ -50,6 +58,11 @@ export default function PhotoEditor({
   const [subjectEdits, setSubjectEdits] = useState<Record<number, SubjectDraft>>({});
   const [useGenerated, setUseGenerated] = useState(false);
   const record = photo.analysis?.record;
+  // Every gallery that has this photo, the publishing one first.
+  const places = [
+    ...(photo.destination ? [photo.destination] : []),
+    ...(photo.placements ?? []).map((placement) => placement.destination),
+  ];
   const subjects = record?.subjects ?? [];
   const mark = () => {
     setDirty(true);
@@ -101,10 +114,31 @@ export default function PhotoEditor({
         {record?.failure_reason && <p className="error-text">{record.failure_reason}</p>}
         <div className="caption-compare">
           <div>
-            <h3>Current gallery description</h3>
+            <h3>
+              {photo.destination
+                ? `Current description in ${galleryNames[photo.destination.gallery]}`
+                : 'Current gallery description'}
+            </h3>
             <p>
-              {photo.destination ? photo.current_description || 'Empty' : 'No gallery destination'}
+              {photo.destination
+                ? photo.current_description || 'Empty'
+                : target && targetCreates
+                  ? `Not in ${galleryNames[target]} yet. Apply adds it.`
+                  : 'No gallery destination'}
             </p>
+            {places.length > 0 && (
+              <p className="photo-places muted">
+                In{' '}
+                {places.map((destination, index) => (
+                  <span key={destination.page_url}>
+                    {index > 0 && ', '}
+                    <a href={destination.page_url} target="_blank" rel="noreferrer">
+                      {galleryNames[destination.gallery]}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <label>
             Reviewed caption

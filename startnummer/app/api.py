@@ -35,6 +35,9 @@ from startnummer.app.contracts import (
     ImportProblem,
     IntegrationRevision,
     IntegrationStatus,
+    LeafshutterConnection,
+    LeafshutterStatus,
+    LeafshutterTest,
     PropagationApply,
     PropagationPreview,
     PropagationRequest,
@@ -44,8 +47,9 @@ from startnummer.app.contracts import (
     RosterPreview,
     RuntimeSettings,
     Selected,
+    TargetChoice,
 )
-from startnummer.app.integrations import Integrations
+from startnummer.app.integrations import Galleries, Integrations, LeafshutterIntegrations
 from startnummer.app.operations import (
     administration,
     database_healthy,
@@ -72,30 +76,44 @@ def create_app(
     gallery=None,
     fetch=None,
     integration_factory=None,
+    leafshutter_factory=None,
 ):
     settings = settings or Settings.from_env()
     store = store or Store(create_engine(settings.database_url, pool_pre_ping=True))
     blobs = blobs or FilesystemBlobStore(settings.blob_root)
     sessions = sessions or HttpFaceSessions(settings.worker_url, settings.worker_secret)
-    integrations = Integrations(store, settings, **({"factory": integration_factory} if integration_factory else {}))
-    service = Services(store, blobs, settings, sessions, gallery if gallery is not None else integrations, fetch)
+
+    def galleries_for(scoped):
+        return Galleries(
+            Integrations(store, scoped, **({"factory": integration_factory} if integration_factory else {})),
+            LeafshutterIntegrations(store, scoped, **({"factory": leafshutter_factory} if leafshutter_factory else {})),
+        )
+
+    default_gallery = gallery if gallery is not None else galleries_for(settings)
+    service = Services(store, blobs, settings, sessions, default_gallery, fetch)
     app = FastAPI(title="Startnummer", version="0.1.0", openapi_url="/api/openapi.json", docs_url="/api/docs")
     app.state.services = service
     authentication = Authentication(store.engine, settings)
     app.state.authentication = authentication
 
     def integrations_for(user):
-        return Integrations(
-            store,
-            replace(settings, owner_id=user.id, username=user.username),
-            **({"factory": integration_factory} if integration_factory else {}),
-        )
+        return galleries_for(replace(settings, owner_id=user.id, username=user.username)).chevereto
+
+    def leafshutter_for(user):
+        return galleries_for(replace(settings, owner_id=user.id, username=user.username)).leafshutter
 
     def service_for(user):
         scoped = replace(settings, owner_id=user.id, username=user.username)
         if not user.is_admin:
-            scoped = replace(scoped, chevereto_url=None, chevereto_dsn=None)
-        destination = (gallery if gallery is not None else integrations_for(user)) if user.is_admin else None
+            scoped = replace(
+                scoped,
+                chevereto_url=None,
+                chevereto_dsn=None,
+                chevereto_api_key=None,
+                leafshutter_url=None,
+                leafshutter_token=None,
+            )
+        destination = (gallery if gallery is not None else galleries_for(scoped)) if user.is_admin else None
         return Services(store, blobs, scoped, sessions, destination, fetch)
 
     principal, administrator = account_routes(app, authentication, settings, service_for)
@@ -195,6 +213,18 @@ def create_app(
     @app.post("/api/admin/integrations/chevereto/confirm-legacy", response_model=IntegrationStatus)
     def confirm_legacy(body: IntegrationRevision, user: Admin):
         return integrations_for(user).confirm_legacy(body.revision)
+
+    @app.get("/api/admin/integrations/leafshutter", response_model=LeafshutterStatus)
+    def leafshutter_status(user: Admin):
+        return leafshutter_for(user).status()
+
+    @app.post("/api/admin/integrations/leafshutter/test", response_model=LeafshutterTest)
+    def test_leafshutter(user: Admin, body: LeafshutterConnection | None = None):
+        return leafshutter_for(user).test(body)
+
+    @app.put("/api/admin/integrations/leafshutter", response_model=LeafshutterStatus)
+    def save_leafshutter(body: LeafshutterConnection, user: Admin):
+        return leafshutter_for(user).save(body)
 
     async def validate_import_fields(request: Request):
         form = await request.form()
@@ -415,6 +445,10 @@ def create_app(
     )
     def preview(batch_id: UUID, owner: Owner, service: Service):
         return service.preview(owner, batch_id)
+
+    @app.put("/api/batches/{batch_id}/target", dependencies=[Depends(administrator)], response_model=Batch)
+    def set_target(batch_id: UUID, body: TargetChoice, owner: Owner, service: Service):
+        return service.set_target(owner, batch_id, body)
 
     @app.post("/api/batches/{batch_id}/apply", dependencies=[Depends(administrator)], response_model=list[Publication])
     def apply(batch_id: UUID, body: Selected, owner: Owner, service: Service):

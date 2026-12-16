@@ -34,7 +34,7 @@ export default function ApprovalDialog({
       </p>
       <p>
         Blank captions, unresolved photos, and already approved captions are excluded. Applying
-        descriptions to Chevereto is a separate action.
+        descriptions to the gallery is a separate action.
       </p>
       {error && (
         <p className="error-text" role="alert">

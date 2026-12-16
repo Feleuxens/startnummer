@@ -45,7 +45,7 @@ test('setup, invitations, registration, and account recovery', async ({ page, br
     .getByRole('button', { name: /^New batch/ })
     .click();
   await expect(guest.getByLabel('Image files')).toBeVisible();
-  await expect(guest.getByText('Chevereto album', { exact: true })).toHaveCount(0);
+  await expect(guest.getByText('Gallery album', { exact: true })).toHaveCount(0);
   await guest.getByRole('button', { name: 'Account', exact: true }).click();
   await guest.getByLabel('Current password', { exact: true }).fill(password);
   await guest.getByLabel('New password', { exact: true }).fill(password + '-changed');

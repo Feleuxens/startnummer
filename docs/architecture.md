@@ -16,7 +16,8 @@ Dependencies point inward: `app` → `adapters` → `core`. Import-linter checks
 | `app/services.py`                                 | Import, review, and publication use cases                                 |
 | `adapters/db/` and `adapters/blob/`               | Owner-scoped records and original photo bytes                             |
 | `app/worker.py` and `app/inference.py`            | Durable queue, disposable inference, and temporary review sessions        |
-| `app/integrations.py` and `adapters/chevereto.py` | Connection snapshots and Chevereto SQL                                    |
+| `app/integrations.py` and `adapters/chevereto.py` | Connection snapshots, gallery routing, and Chevereto SQL                  |
+| `adapters/leafshutter.py`                         | Leafshutter API imports and conditional description updates               |
 | `startnummer-web/`                                | Astro/React workspace and review UI                                       |
 
 Database sessions are synchronous and transactions belong to a use case. FastAPI
@@ -132,9 +133,36 @@ would require routing review requests to the service that owns each session.
 
 ## Publish conditionally
 
-Gallery imports retain installation identity, remote image ID, and the exact
-imported description. Uploads have no inferred destination. Each operation takes
-a connection snapshot; worker processes receive no gallery credentials.
+Gallery imports retain the gallery kind, remote image ID, and the exact imported
+description; Chevereto imports also retain installation identity. Uploads have no
+inferred destination. Each operation takes a connection snapshot of the gallery
+its destination names; worker processes receive no gallery credentials.
+
+Each photo records its source (an upload or a gallery photo) and its placements:
+the photo and its last seen description in each gallery. A batch publishes to one
+target gallery. Review compares captions with the target's placement; the others
+are kept unchanged until that gallery is the target again. Switching the target
+keeps an approval unless the photo has a different, unreviewed description there.
+Publishing outcomes update the placement of the gallery they were written to.
+
+When the target is Leafshutter, photos it doesn't have are created there: every
+photo of the batch, with its caption only when approved. They go to the target's
+album, which the first such Apply creates when none was chosen; Leafshutter
+imports default to their own album. Creation uploads the retained original
+through tus. The publication saves the upload address before any bytes are sent,
+so a retry resumes it and **Check gallery outcome** only asks Leafshutter what the
+upload did. Each upload carries the publication's ID as its external ID, which
+Leafshutter keeps unique per owner, so a retried or restarted upload never makes a
+second photo. A photo already in the album with the same bytes is adopted and
+compared like any existing photo. Restoring a created photo moves it to
+Leafshutter's trash, only while it still has the description Startnummer wrote.
+Chevereto receives new photos when its connection has a user's API key, through
+API v1 upload into an existing album that user owns; it can't create albums.
+Chevereto knows no external ID, so each attempt first saves a marker: the newest
+photo ID and the attempt's time. A retry or check looks for a newer photo of that
+user with the album and original filename, and a new upload starts only after the
+earlier attempt can no longer arrive. Chevereto has no trash, so created photos
+can't be restored.
 
 Publishing records intent before parameterized SQL updates an existing image.
 The update compares the exact expected live value, including `NULL`, independently
@@ -142,9 +170,14 @@ of MariaDB text collation. Each photo records applied, unchanged, conflict, or
 failure results and before/after values. Retries reuse the publication record.
 Restore also compares the live value with what Startnummer wrote.
 
+Leafshutter compares and changes a description in one request
+(`expected_description`); a `409` answer carries the live value. Its API token is
+valid only on the installation that issued it, so Leafshutter destinations pin no
+identity. The token reaches only URLs below the configured gallery URL.
+
 Gallery identity is derived from Chevereto's installation salt. A clone retaining
 the salt shares identity; older unbound albums need explicit confirmation. See
-[Chevereto](chevereto.md) for configuration and [Review](review.md#5-apply-descriptions-to-chevereto)
+[Chevereto](chevereto.md) for configuration and [Review](review.md#5-apply-to-the-gallery)
 for conflict recovery.
 
 ## Accounts and secrets

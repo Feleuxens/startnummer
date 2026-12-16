@@ -14,6 +14,8 @@ const editable = (status: Status) => ({
   database: status.database ?? '',
   username: status.username ?? '',
   password: '',
+  api_key: '',
+  remove_api_key: false,
 });
 
 export default function CheveretoIntegration({
@@ -59,7 +61,11 @@ export default function CheveretoIntegration({
 
   function request(): Schema['CheveretoConnection'] {
     if (!form) throw new Error('Wait for the connection to load.');
-    return { ...form, password: form.password === '' ? null : form.password };
+    return {
+      ...form,
+      password: form.password === '' ? null : form.password,
+      api_key: form.api_key === '' || form.remove_api_key ? null : form.api_key,
+    };
   }
   async function run(operation: () => Promise<void>) {
     setBusy(true);
@@ -198,6 +204,42 @@ export default function CheveretoIntegration({
                   onChange={(event) => setForm({ ...form, password: event.target.value })}
                 />
               </label>
+              <label>
+                API key <span className="muted">(optional)</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={300}
+                  value={form.api_key}
+                  disabled={form.remove_api_key}
+                  placeholder={
+                    environment
+                      ? status.api_key_set
+                        ? 'Set by environment'
+                        : 'Not set'
+                      : status.api_key_set
+                        ? 'Leave blank to keep the saved key'
+                        : 'chv_…'
+                  }
+                  onChange={(event) => setForm({ ...form, api_key: event.target.value })}
+                />
+                <small>
+                  Lets Apply add photos that aren’t in Chevereto yet. Create it under Settings → API
+                  as the owner of the albums that receive them.
+                </small>
+              </label>
+              {!environment && status.api_key_set && (
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={form.remove_api_key}
+                    onChange={(event) =>
+                      setForm({ ...form, api_key: '', remove_api_key: event.target.checked })
+                    }
+                  />
+                  Remove saved API key
+                </label>
+              )}
             </fieldset>
             <div className="actions integration-actions">
               <button

@@ -18,6 +18,7 @@ from startnummer.adapters.entrylist.ergebnisse_leichtathletik_de import (
     UnsupportedRosterPage,
 )
 from startnummer.adapters.face.sessions import propagation_problem
+from startnummer.adapters.leafshutter import UploadExpired
 from startnummer.adapters.photo_dates import capture_time, modified_time
 from startnummer.app.captions import album_caption_overrides, caption_overrides
 from startnummer.app.contracts import (
@@ -39,7 +40,10 @@ from startnummer.core.batch import (
     DescriptionWrite,
     Missing,
     Photo,
+    PhotoCreate,
+    PhotoSource,
     Publication,
+    PublishTarget,
     WorkflowError,
     WriteResult,
     WriteState,
@@ -106,7 +110,9 @@ class Services:
     def _fetch(self, url: str, *, roster: bool = False, gallery_base: str | None = None) -> bytes:
         return self._download(url, roster=roster, gallery_base=gallery_base).data
 
-    def _download(self, url: str, *, roster: bool = False, gallery_base: str | None = None) -> DownloadedSource:
+    def _download(
+        self, url: str, *, roster: bool = False, gallery_base: str | None = None, headers=None
+    ) -> DownloadedSource:
         try:
             parsed = urlparse(url)
             if roster:
@@ -122,12 +128,14 @@ class Services:
             if roster:
                 raise WorkflowError("Use a supported roster URL, upload its HTML, or choose No roster.")
             raise WorkflowError(
-                "The photo URL does not belong to the configured gallery. Check the album in Chevereto."
+                "The photo URL does not belong to the configured gallery. Check the album in the gallery."
             )
         maximum = effective_settings(self.store, self.settings).max_file_bytes
         limit = min(maximum, 10 * 1024 * 1024) if roster else maximum
         try:
-            with httpx.stream("GET", url, follow_redirects=False, timeout=60, trust_env=False) as response:
+            with httpx.stream(
+                "GET", url, headers=headers or {}, follow_redirects=False, timeout=60, trust_env=False
+            ) as response:
                 response.raise_for_status()
                 data = bytearray()
                 for chunk in response.iter_bytes():
@@ -140,13 +148,18 @@ class Services:
             if roster:
                 raise WorkflowError("Could not open the roster page. Check the URL or upload the roster HTML.") from exc
             raise WorkflowError(
-                "Could not download the original. Check that it opens in Chevereto, then retry."
+                "Could not download the original. Check that it opens in the gallery, then retry."
             ) from exc
 
-    def _gallery(self):
+    def _gallery(self, *, kind=None, url=None):
+        """The configured adapter for a destination's gallery kind or an album URL."""
         if self.gallery is None:
             raise WorkflowError("No gallery is configured")
-        return self.gallery.snapshot() if hasattr(self.gallery, "snapshot") else self.gallery
+        if not hasattr(self.gallery, "snapshot"):
+            return self.gallery
+        if hasattr(self.gallery, "configured"):  # Several galleries: route by kind or URL.
+            return self.gallery.snapshot(kind=kind, url=url)
+        return self.gallery.snapshot()
 
     def _read_roster(self, roster_html, roster_url, name_order):
         roster_url = (roster_url or "").strip() or None
@@ -231,9 +244,9 @@ class Services:
             roster.name_parsing[correction.index].needs_review = False
         if gallery_url:
             if photos:
-                raise ImportRejected("photos", "Choose either a Chevereto album or uploaded photos.")
+                raise ImportRejected("photos", "Choose either a gallery album or uploaded photos.")
             try:
-                gallery = self._gallery()
+                gallery = self._gallery(url=gallery_url)
                 album_name, remote = gallery.album(gallery_url)
             except Conflict as exc:
                 raise ImportConflict("album", str(exc)) from exc
@@ -241,17 +254,23 @@ class Services:
                 detail = str(exc).rstrip(".")
                 raise ImportRejected("album", f"{detail}. Check the album URL or choose Upload images.") from exc
             except ValueError as exc:
-                raise ImportRejected("album", "Enter a Chevereto album URL or choose Upload images.") from exc
+                raise ImportRejected("album", "Enter a gallery album URL or choose Upload images.") from exc
             if not remote:
                 raise ImportRejected(
-                    "album", "This Chevereto album contains no photos. Choose another album or Upload images."
+                    "album", "This gallery album contains no photos. Choose another album or Upload images."
                 )
             photos = []
             total = 0
             for remote_photo in remote:
                 try:
                     downloaded = (
-                        self._download(remote_photo.source_url, gallery_base=gallery.base_url)
+                        self._download(
+                            remote_photo.source_url,
+                            gallery_base=gallery.base_url,
+                            headers=gallery.request_headers(remote_photo.source_url)
+                            if hasattr(gallery, "request_headers")
+                            else None,
+                        )
                         if self.fetch == self._fetch
                         else DownloadedSource(self.fetch(remote_photo.source_url), None)
                     )
@@ -331,6 +350,16 @@ class Services:
         if import_id:
             album.id = import_id
         batch = Batch(album=album, roster=roster, photos=[])
+        # A gallery album publishes back to its own gallery by default.
+        if first := next((photo.destination for photo in photos if photo.destination), None):
+            batch.target = PublishTarget(gallery=first.gallery, instance=first.instance)
+            if first.gallery == "leafshutter":
+                # Photos missing there later go back to the imported album.
+                batch.target.album_id, batch.target.album_url = first.album_id, first.page_url.rsplit("/", 1)[0]
+                batch.target.album_title = (name or "").strip() or None
+            elif gallery_url:
+                # Resolved, with its owner checked, when the first new photo needs it.
+                batch.target.album_url, batch.target.album_title = gallery_url.strip(), album_name
         written = set()
         try:
             with self.store.transaction(owner_id) as session:
@@ -355,6 +384,9 @@ class Services:
                             date_modified=photo.date_modified,
                             date_taken=date_taken,
                             date_taken_read=True,
+                            source=PhotoSource(kind=photo.destination.gallery, gallery_key=photo.destination.key)
+                            if photo.destination
+                            else PhotoSource(),
                             destination=photo.destination,
                             current_description=photo.description,
                         )
@@ -1019,6 +1051,9 @@ class Services:
                     self._replace_caption_suggestion(previous, build_description(record, name_overrides=names))
                 if previous.current_description != current.current_description:
                     previous.replace_existing = False
+                # Publishing state isn't part of a propagation.
+                previous.source, previous.placements = current.source, current.placements
+                previous.destination = current.destination
                 previous.current_description = current.current_description
                 previous.revision = current.revision
                 previous.changed()
@@ -1060,24 +1095,120 @@ class Services:
             photo.changed()
         return retained
 
+    def _creates_photos(self, batch):
+        """Whether the batch's gallery can receive photos it doesn't have yet."""
+        if batch.target is None:
+            return False
+        if batch.target.gallery == "leafshutter":
+            return True
+        # Chevereto needs an API key; asking the configuration contacts no gallery.
+        creates = getattr(self.gallery, "creates", None)
+        return bool(creates and creates(batch.target.gallery))
+
     def preview(self, owner_id, batch_id):
         batch = self.store.get(owner_id, batch_id)
-        return [
-            {
-                "photo_id": p.id,
-                "revision": p.revision,
-                "display_name": p.display_name,
-                "change": DescriptionWrite(
-                    destination=p.destination, expected=p.current_description, replacement=p.caption
-                ),
-            }
-            for p in batch.photos
-            if p.destination is not None and p.approved and p.eligible
-        ]
+        items = []
+        for p in batch.photos:
+            if p.destination is not None:
+                if p.approved and p.eligible:
+                    change = DescriptionWrite(
+                        destination=p.destination, expected=p.current_description, replacement=p.caption
+                    )
+                    items.append(
+                        {"photo_id": p.id, "revision": p.revision, "display_name": p.display_name, "change": change}
+                    )
+            elif self._creates_photos(batch):
+                # Every photo goes to the new gallery; only approved ones get their caption.
+                items.append(
+                    {
+                        "photo_id": p.id,
+                        "revision": p.revision,
+                        "display_name": p.display_name,
+                        "kind": "create",
+                        "description": p.caption if p.approved and p.eligible else None,
+                    }
+                )
+        return items
+
+    @staticmethod
+    def _remember(photo, destination, value):
+        """Record a gallery's description on the photo; True for the publishing target."""
+        try:
+            return photo.record_description(destination, value)
+        except Missing:
+            # The outcome stays in the publication history.
+            return False
+
+    def _kind_gallery(self, kind, cache=None):
+        cache = {} if cache is None else cache
+        if kind not in cache:
+            cache[kind] = self._gallery(kind=kind)
+        return cache[kind]
+
+    def _destination_gallery(self, destination, cache=None):
+        return self._kind_gallery(destination.gallery, cache)
+
+    def _target_album(self, owner_id, batch_id, selections):
+        """The album new photos go to, created on the first Apply that needs it."""
+        with self.store.transaction(owner_id) as session:
+            batch = self.store.load(session, owner_id, batch_id, lock=True)
+            self.store.require_idle(session, owner_id, batch_id)
+            if not self._creates_photos(batch) or batch.target.album_id is not None:
+                return
+            if not any(batch.photo(s.photo_id).destination is None for s in selections):
+                return
+            gallery = self._gallery(kind=batch.target.gallery)
+            if batch.target.gallery == "chevereto":
+                if not batch.target.album_url:
+                    raise Conflict("Choose an existing Chevereto album for new photos before applying")
+                album_id, album_url, title = gallery.resolve_album(batch.target.album_url)
+            else:
+                title = batch.target.album_title or batch.album.name
+                # An album created by a commit that then fails stays empty in the gallery.
+                album_id, album_url = gallery.create_album(title)
+            batch.target = batch.target.model_copy(
+                update={"album_id": album_id, "album_url": album_url, "album_title": title}
+            )
+            self.store.save(session, batch)
+
+    def _new_photo(self, owner_id, batch, photo):
+        target = batch.target
+        operation = Publication(
+            owner_id=owner_id,
+            batch_id=batch.album.id,
+            photo_id=photo.id,
+            revision=photo.revision,
+            kind="create",
+            create=PhotoCreate(
+                target=target,
+                album_id=target.album_id,
+                filename=photo.display_name,
+                mime_type=photo.mime_type,
+                blob_key=photo.blob_key,
+                description=photo.caption if photo.approved and photo.eligible else None,
+                external_id="pending",
+                date_modified=photo.date_modified,
+            ),
+        )
+        operation.create.external_id = f"startnummer:{operation.id}"
+        return operation
+
+    def _send(self, owner_id, operation, galleries, fresh):
+        """Upload a new photo; a saved upload handle finds or resumes the earlier attempt."""
+        create = operation.create
+        gallery = self._kind_gallery(create.target.gallery, galleries)
+        data = run(self.blobs.read(owner_id, create.blob_key))
+        try:
+            return gallery.send_upload(create, data, fresh=fresh)
+        except UploadExpired:
+            # The gallery forgot the upload; its external ID still prevents a copy.
+            operation.create.upload_ref = gallery.begin_upload(create, len(data))
+            return gallery.send_upload(operation.create, data, fresh=True)
 
     def apply(self, owner_id, batch_id, selections):
-        gallery = self._gallery()
+        galleries = {}
         results = []
+        self._target_album(owner_id, batch_id, selections)
         # Commit the intended change before writing to the gallery so retries
         # can reconcile an interrupted write. The second transaction rechecks
         # approval and holds the lock through the write and outcome save.
@@ -1086,46 +1217,67 @@ class Services:
                 batch = self.store.load(session, owner_id, batch_id, lock=True)
                 self.store.require_idle(session, owner_id, batch_id)
                 photo = batch.photo(selection.photo_id)
-                if photo.revision != selection.revision or not photo.approved or not photo.eligible:
+                creating = photo.destination is None
+                if photo.revision != selection.revision:
+                    raise Conflict("Caption changed; review before applying")
+                if creating and not self._creates_photos(batch):
+                    raise Conflict("This photo is not in the publishing gallery")
+                if not creating and (not photo.approved or not photo.eligible):
                     raise Conflict("Caption changed or is not approved/eligible; review before applying")
-                if photo.destination is None:
-                    raise Conflict("Uploaded photo has no gallery destination")
+                if creating and batch.target.album_id is None:
+                    raise Conflict("Choose the album for new photos before applying")
+                kind = "create" if creating else "update"
                 history = self.store.publications(session, owner_id, batch_id)
                 pending = next(
                     (
                         p
                         for p in reversed(history)
-                        if p.photo_id == photo.id and p.revision == photo.revision and not p.restored
+                        if p.photo_id == photo.id and p.revision == photo.revision and p.kind == kind and not p.restored
                     ),
                     None,
                 )
-                operation = pending or Publication(
-                    owner_id=owner_id,
-                    batch_id=batch_id,
-                    photo_id=photo.id,
-                    revision=photo.revision,
-                    change=DescriptionWrite(
-                        destination=photo.destination, expected=photo.current_description, replacement=photo.caption
-                    ),
-                )
+                if pending is not None:
+                    operation = pending
+                elif creating:
+                    operation = self._new_photo(owner_id, batch, photo)
+                else:
+                    operation = Publication(
+                        owner_id=owner_id,
+                        batch_id=batch_id,
+                        photo_id=photo.id,
+                        revision=photo.revision,
+                        change=DescriptionWrite(
+                            destination=photo.destination, expected=photo.current_description, replacement=photo.caption
+                        ),
+                    )
+                fresh = creating and operation.create.upload_ref is None
+                if fresh:
+                    # Announce the upload before sending bytes, so a retry finds or resumes it.
+                    gallery = self._kind_gallery(operation.create.target.gallery, galleries)
+                    operation.create.upload_ref = gallery.begin_upload(operation.create, photo.size)
                 self.store.save_publication(session, operation)
             with self.store.transaction(owner_id) as session:
                 batch = self.store.load(session, owner_id, batch_id, lock=True)
                 self.store.require_idle(session, owner_id, batch_id)
                 photo = batch.photo(selection.photo_id)
-                if photo.revision != selection.revision or not photo.approved:
+                if photo.revision != selection.revision or (not creating and not photo.approved):
                     raise Conflict("Caption changed before the gallery write")
-                result = gallery.write(operation.change)
-                operation.result = result
-                if result.state in (WriteState.APPLIED, WriteState.UNCHANGED):
-                    photo.current_description = operation.change.replacement
+                if creating:
+                    result = self._send(owner_id, operation, galleries, fresh)
+                    operation.result = result
+                    if result.destination is not None:
+                        photo.place(result.destination, result.live_value, batch.target.key if batch.target else None)
+                else:
+                    result = self._destination_gallery(operation.change.destination, galleries).write(operation.change)
+                    operation.result = result
+                    if result.state in (WriteState.APPLIED, WriteState.UNCHANGED):
+                        self._remember(photo, operation.change.destination, operation.change.replacement)
                 self.store.save_publication(session, operation)
                 self.store.save(session, batch)
                 results.append(operation)
         return results
 
     def reconcile(self, owner_id, batch_id, operation_id):
-        gallery = self._gallery()
         with self.store.transaction(owner_id) as session:
             batch = self.store.load(session, owner_id, batch_id, lock=True)
             self.store.require_idle(session, owner_id, batch_id)
@@ -1134,26 +1286,89 @@ class Services:
             )
             if operation is None or operation.restored:
                 raise Conflict("Publishing operation is unavailable or was already restored")
-            result = gallery.inspect(operation.change)
+            if operation.kind == "create":
+                return self._reconcile_create(session, batch, operation)
+            result = self._destination_gallery(operation.change.destination).inspect(operation.change)
             operation.result = result
             self.store.save_publication(session, operation)
             if result.state is WriteState.UNCHANGED:
                 photo = batch.photo(operation.photo_id)
-                if photo.current_description != result.live_value:
-                    photo.current_description = result.live_value
-                    photo.changed()
+                placement = photo.placement(operation.change.destination.key)
+                if placement is not None and placement.current_description != result.live_value:
+                    if self._remember(photo, operation.change.destination, result.live_value):
+                        photo.changed()
                 self.store.save(session, batch)
             return operation
 
+    def _reconcile_create(self, session, batch, operation):
+        """Ask the gallery what an upload did, without sending anything."""
+        result = self._gallery(kind=operation.create.target.gallery).upload_outcome(operation.create)
+        if result.state is WriteState.APPLIED:
+            # Confirmed, and nothing was written now.
+            result = result.model_copy(update={"state": WriteState.UNCHANGED})
+        operation.result = result
+        self.store.save_publication(session, operation)
+        if result.destination is not None:
+            photo = batch.photo(operation.photo_id)
+            photo.place(result.destination, result.live_value, batch.target.key if batch.target else None)
+            self.store.save(session, batch)
+        return operation
+
+    def set_target(self, owner_id, batch_id, request):
+        """Publish the batch to another configured gallery from now on."""
+        target = PublishTarget(gallery=request.gallery, instance=request.instance.rstrip("/"))
+        configured = self.gallery.configured() if hasattr(self.gallery, "configured") else None
+        if configured is not None and not any(
+            (g.kind, g.url.rstrip("/")) == (target.gallery, target.instance) for g in configured
+        ):
+            raise WorkflowError("Choose a configured gallery")
+        if request.album_url:
+            album_id, album_url, title = self._gallery(kind=target.gallery).resolve_album(request.album_url)
+            target = target.model_copy(update={"album_id": album_id, "album_url": album_url, "album_title": title})
+        elif target.gallery == "leafshutter":
+            target = target.model_copy(update={"album_title": request.album_title})
+        with self.store.transaction(owner_id) as session:
+            batch = self.store.load(session, owner_id, batch_id, lock=True)
+            self.store.require_idle(session, owner_id, batch_id)
+            current = batch.target.key if batch.target else None
+            if request.expected != current:
+                raise Conflict("The publishing gallery changed; reload the batch before choosing another")
+            same = current == target.key
+            if same and not request.album_url and request.album_title is None:
+                # Keep the album already chosen or created there.
+                return batch
+            batch.target = target
+            if not same:
+                for photo in batch.photos:
+                    photo.retarget(target.key)
+            self.store.save(session, batch)
+            return batch
+
+    def _restore_create(self, session, batch, operation):
+        """Move a photo Startnummer created to the gallery's trash, while unchanged."""
+        created = operation.result.destination
+        if operation.restored:
+            return WriteResult(state=WriteState.UNCHANGED, live_value=None)
+        if created is None:
+            raise Conflict("Only a completed publishing operation can be restored")
+        if created.gallery == "chevereto":
+            raise WorkflowError("Chevereto has no trash. Delete the photo in Chevereto if it shouldn't be there")
+        result = self._gallery(kind=created.gallery).trash(created, operation.create.description)
+        if result.state in (WriteState.APPLIED, WriteState.UNCHANGED):
+            operation.restored = True
+            batch.photo(operation.photo_id).forget(created)
+            self.store.save_publication(session, operation)
+            self.store.save(session, batch)
+        return result
+
     def refresh_description(self, owner_id, batch_id, photo_id, revision):
-        gallery = self._gallery()
         with self.store.transaction(owner_id) as session:
             batch = self.store.load(session, owner_id, batch_id, lock=True)
             self.store.require_idle(session, owner_id, batch_id)
             photo = batch.photo(photo_id)
             if photo.revision != revision or photo.destination is None:
                 raise Conflict("Photo changed or has no gallery destination; reload before refreshing")
-            result = gallery.inspect(
+            result = self._destination_gallery(photo.destination).inspect(
                 DescriptionWrite(
                     destination=photo.destination, expected=photo.current_description, replacement=photo.caption
                 )
@@ -1167,7 +1382,6 @@ class Services:
             return photo
 
     def restore(self, owner_id, batch_id, operation_id):
-        gallery = self._gallery()
         with self.store.transaction(owner_id) as session:
             batch = self.store.load(session, owner_id, batch_id, lock=True)
             self.store.require_idle(session, owner_id, batch_id)
@@ -1176,9 +1390,11 @@ class Services:
             )
             if operation is None or operation.result.state not in (WriteState.APPLIED, WriteState.UNCHANGED):
                 raise Conflict("Only a completed publishing operation can be restored")
+            if operation.kind == "create":
+                return self._restore_create(session, batch, operation)
             if operation.restored:
                 return WriteResult(state=WriteState.UNCHANGED, live_value=operation.change.expected)
-            result = gallery.write(
+            result = self._destination_gallery(operation.change.destination).write(
                 DescriptionWrite(
                     destination=operation.change.destination,
                     expected=operation.change.replacement,
@@ -1188,8 +1404,8 @@ class Services:
             if result.state in (WriteState.APPLIED, WriteState.UNCHANGED):
                 operation.restored = True
                 photo = batch.photo(operation.photo_id)
-                photo.current_description = operation.change.expected
-                photo.changed()
+                if self._remember(photo, operation.change.destination, operation.change.expected):
+                    photo.changed()
                 self.store.save_publication(session, operation)
                 self.store.save(session, batch)
             return result
