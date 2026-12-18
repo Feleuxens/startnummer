@@ -6,6 +6,8 @@ import { getBatch } from '../features/review/api';
 import { useAction } from '../hooks/useAction';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import Login from './Login';
+import { getPasskey } from '../features/accounts/passkeys';
+import SecondFactorSetup from '../features/accounts/SecondFactorSetup';
 import AccountSettings from '../features/accounts/AccountSettings';
 import ImportBatch from './ImportBatch';
 import SavedAlbums from './SavedAlbums';
@@ -18,6 +20,7 @@ import type { ReviewInput, ReviewStatus } from '../features/review/BatchReview';
 export default function Workspace() {
   const [session, setSession] = useState<Schema['SessionInfo'] | null>(null);
   const [authStatus, setAuthStatus] = useState<Schema['AuthStatus'] | null>(null);
+  const [challenge, setChallenge] = useState<Schema['SecondFactorPrompt'] | null>(null);
   const authGeneration = useRef(0);
   const authenticated = useRef(false);
   const [checking, setChecking] = useState(true);
@@ -66,6 +69,18 @@ export default function Workspace() {
     setScreen('review');
     window.location.hash = `batch/${id}`;
   }
+  async function signedIn(result: Schema['SessionInfo']) {
+    ++authGeneration.current;
+    authenticated.current = true;
+    setChallenge(null);
+    setSession(result);
+    window.location.hash = '';
+    setScreen('albums');
+    if (result.second_factor_setup_required) return;
+    await listAlbums();
+    await loadDisciplines();
+    setAuthStatus(await workspaceApi.authStatus());
+  }
   async function initialize() {
     try {
       setAuthStatus(await workspaceApi.authStatus());
@@ -73,6 +88,7 @@ export default function Workspace() {
       if (!session) return;
       authenticated.current = true;
       setSession(session);
+      if (session.second_factor_setup_required) return;
       await listAlbums();
       await loadDisciplines();
       const id = window.location.hash.match(/^#batch\/([a-f0-9-]+)$/)?.[1];
@@ -96,13 +112,21 @@ export default function Workspace() {
   useEffect(() => {
     if (!session) return;
     const check = () => {
-      void workspaceApi.currentSession().catch(() => {});
+      void workspaceApi
+        .currentSession()
+        .then((current) => {
+          // An administrator can require a second factor while this workspace is open.
+          if (current?.second_factor_setup_required) setSession(current);
+        })
+        .catch(() => {});
     };
     const timer = window.setInterval(check, 30000);
     window.addEventListener('focus', check);
+    window.addEventListener('startnummer:session-check', check);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', check);
+      window.removeEventListener('startnummer:session-check', check);
     };
   }, [Boolean(session)]);
   if (checking)
@@ -118,21 +142,44 @@ export default function Workspace() {
         status={authStatus}
         onSubmit={async (mode, credentials) => {
           await action(async () => {
-            const result =
-              mode === 'login'
-                ? await workspaceApi.signIn(credentials.username, credentials.password)
-                : mode === 'setup'
-                  ? await workspaceApi.setup({ ...credentials, code: credentials.code ?? '' })
-                  : await workspaceApi.register(credentials);
-            ++authGeneration.current;
-            authenticated.current = true;
-            setSession(result);
-            window.location.hash = '';
-            setScreen('albums');
-            await listAlbums();
-            await loadDisciplines();
-            setAuthStatus(await workspaceApi.authStatus());
+            if (mode === 'login') {
+              const result = await workspaceApi.signIn(credentials.username, credentials.password);
+              if (result.second_factor) setChallenge(result.second_factor);
+              else if (result.session) await signedIn(result.session);
+              return;
+            }
+            await signedIn(
+              mode === 'setup'
+                ? await workspaceApi.setup({ ...credentials, code: credentials.code ?? '' })
+                : await workspaceApi.register(credentials),
+            );
           });
+        }}
+        challenge={challenge}
+        onSecondFactor={async (input) => {
+          if (!challenge) return;
+          await action(async () => {
+            const passkey =
+              'passkey' in input && challenge.passkey_options
+                ? await getPasskey(challenge.passkey_options)
+                : undefined;
+            await signedIn(
+              await workspaceApi.completeSignIn({
+                ticket: challenge.ticket,
+                ...('code' in input ? { code: input.code } : { passkey }),
+              }),
+            );
+          });
+        }}
+        onPasskey={async () => {
+          await action(async () => {
+            const { ticket, options } = await workspaceApi.passkeySignInOptions();
+            await signedIn(await workspaceApi.passkeySignIn(ticket, await getPasskey(options)));
+          });
+        }}
+        onCancelChallenge={() => {
+          setChallenge(null);
+          setError('');
         }}
         error={error}
         busy={busy}
@@ -143,6 +190,27 @@ export default function Workspace() {
         <p role="alert">{error || 'Could not load account settings.'}</p>
         <button onClick={() => void initialize()}>Try again</button>
       </main>
+    );
+
+  if (session.second_factor_setup_required)
+    return (
+      <SecondFactorSetup
+        username={session.username}
+        busy={busy}
+        error={error}
+        onReady={() =>
+          void action(async () => {
+            const current = await workspaceApi.currentSession();
+            if (current && !current.second_factor_setup_required) await signedIn(current);
+          })
+        }
+        onSignOut={() =>
+          void action(async () => {
+            await workspaceApi.signOut();
+            clearSession();
+          })
+        }
+      />
     );
 
   const messages = (

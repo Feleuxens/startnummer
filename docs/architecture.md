@@ -203,6 +203,22 @@ Expired counters are pruned during sign-in and are excluded from backups.
 Setup, registration, and password changes use separate process-local limits.
 The API uses the client address resolved by Uvicorn's trusted proxy settings.
 
+Second factors are authenticator apps (TOTP, RFC 6238) and WebAuthn passkeys.
+A password sign-in for an account with either returns a random, single-use ticket
+instead of a session; the database keeps its keyed digest, the account, a digest
+of the password hash, and the WebAuthn challenge for five minutes. Code checks share
+the sign-in limits, keyed by account. Each authenticator remembers its last accepted
+time step, so a code cannot be used twice. Its key is encrypted with a key derived
+from the session secret. Passkeys require resident keys and user verification and
+may also sign in without a password. Their relying-party ID and expected origin
+come from the request's `Origin`, which the same-origin check has already matched
+to `Host`. Adding a method or removing one requires the current password.
+
+When the installation requires a second factor, an account without one keeps a
+valid session, but every endpoint except session info, sign-out, and its own
+second-factor management returns 403. This is evaluated on each request, so the
+policy applies to existing sessions immediately and lifts once a method exists.
+
 Gallery credentials saved through Administration are encrypted with a separate
 Fernet key. Environment connections take precedence when either connection
 variable exists, including empty values; broken configuration cannot select a
@@ -217,7 +233,8 @@ Earlier pre-release revision IDs require a fresh database.
 
 Application archive format 3 retains one account's username, owner UUID, saved
 records, photo bytes, and checksums. Formats 1 and 2 remain readable. Authentication
-state, integrations, keys, and temporary face data are excluded. Restore creates
+state (including second factors), integrations, keys, and temporary face data are
+excluded. Restore creates
 a pending account for setup into an empty destination; it cannot merge users.
 Prepared bytes remain after an uncertain commit to protect possibly committed
 references. See [Backups](backups.md) for the recovery procedure.

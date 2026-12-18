@@ -76,13 +76,77 @@ source address can make up to 30 failed sign-ins in ten minutes across all API
 instances.
 If you see **Too many sign-in attempts**, wait the time shown before retrying.
 
+## Add two-factor authentication
+
+Open **Account → Two-factor authentication**. You can add several authenticator
+apps and passkeys; add at least two so a lost phone doesn't lock you out.
+
+To add an authenticator app such as Ente Auth:
+
+1. Choose **Add authenticator app**, enter a name such as `Phone`, and confirm
+   your current password.
+2. Scan the QR code with the app. If you can't scan it, enter the key shown below
+   the code.
+3. Enter the 6-digit code from the app and choose **Add authenticator app**.
+
+To add a passkey, choose **Add passkey**, enter a name, confirm your password,
+and follow your browser's prompt. A passkey can be stored on the device, in a
+password manager, on a phone, or on a security key.
+
+From then on, signing in with your password asks for a code or a passkey under
+**Confirm it's you**. **Sign in with a passkey** on the sign-in page skips the
+password entirely.
+
+Passkeys belong to the address you use to open Startnummer. They need HTTPS and
+a hostname such as `startnummer.example.org`; `localhost` also works during
+development. They do not work through an IP address, and a passkey created on one
+hostname does not work on another. Authenticator apps work at any address.
+
+To remove a method, choose **Remove…** next to it and confirm your password.
+Removing a passkey here doesn't delete it from your device; delete it there too.
+
+## Require two-factor authentication
+
+Under **Administration → Accounts and invitations**, select **Require two-factor
+authentication** and choose **Save two-factor settings**.
+
+Accounts without an authenticator app or passkey, including yours, then see
+**Protect your account** after signing in. They can only add a method or sign
+out until they have one. This applies to new registrations, existing users at
+their next sign-in, and browsers that are already signed in. While the policy is
+on, nobody can remove their last method. The account list shows **Two-factor on**
+or **No two-factor** for each user.
+
+## Reset a user's two-factor authentication
+
+When someone loses their devices, choose **Reset two-factor for…** next to their
+account and confirm with your administrator password. This removes all of their
+authenticator apps and passkeys and signs out their sessions. They sign in with
+their password and, if two-factor authentication is required, add a new method.
+
+Administrators can't reset their own methods in the app. If you lose yours, run
+this on the server and sign in with your password:
+
+```sh
+docker compose --env-file .env.docker run --rm ops reset-second-factors USERNAME
+```
+
+For a native installation, run `uv run --no-sync startnummer reset-second-factors USERNAME`.
+
+Authenticator app keys are encrypted with `STARTNUMMER_SESSION_SECRET`. If you
+change that secret, existing authenticator apps stop working; reset them as above.
+Passkeys are not affected.
+
 ## Recover a compromised user's account
 
 1. Open **Administration → Accounts and invitations** and find the user.
 2. Choose **Disable** to block sign-in and revoke all sessions immediately.
 3. Verify who you are giving access back to. Choose **Reset password**, confirm
    with your administrator password, and set a new password for the user.
-4. Share the replacement privately and choose **Enable** when the user is ready.
+4. If the user had two-factor authentication, choose **Reset two-factor for…**.
+   Someone with access may have added their own passkey, which signs in without
+   the password.
+5. Share the replacement privately and choose **Enable** when the user is ready.
    Ask them to choose their own password under **Account** after signing in.
 
 Resetting a password also revokes all sessions. You can reset an active or
@@ -112,7 +176,8 @@ separate empty installation when you need to retain saved work.
 ## Recover an account
 
 [Application archives](backups.md) preserve the username and original owner UUID,
-but exclude password hashes, sessions, invitations, and registration policy.
+but exclude password hashes, two-factor methods, sessions, invitations, and
+registration policy.
 Recovery requires an empty installation. Complete setup with the archived
 username and a new password; that account becomes administrator of the recovered
 installation. Archives cannot be merged into an existing multi-user deployment.

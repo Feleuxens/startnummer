@@ -1462,3 +1462,45 @@ button.face-box.chosen {
     align-items: flex-start;
   }
 }
+.passkey-sign-in {
+  width: 100%;
+  margin-top: 12px;
+}
+.second-factor-setup {
+  max-width: 560px;
+}
+.second-factors h3 {
+  margin: 24px 0 8px;
+}
+.second-factors > p {
+  max-width: 70ch;
+}
+.second-factors > .actions {
+  margin-top: 20px;
+}
+.second-factor-form {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.second-factor-form h3 {
+  margin-top: 0;
+}
+.second-factor-form fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.second-factor-form code {
+  overflow-wrap: anywhere;
+}
+.totp-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}

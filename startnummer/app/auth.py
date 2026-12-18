@@ -14,6 +14,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from startnummer.adapters.db.accounts import Accounts, username_key
 from startnummer.adapters.db.login_attempts import LoginAttempts
+from startnummer.app.second_factor import SecondFactorMethods
 from startnummer.core.batch import WorkflowError
 
 SESSION_SECONDS = 12 * 3600
@@ -33,6 +34,7 @@ class Authentication:
     def __init__(self, engine, settings):
         self.accounts = Accounts(engine)
         self.login_attempts = LoginAttempts(self.accounts)
+        self.second_factors = SecondFactorMethods(self.accounts, settings.session_secret, self.digest)
         self.settings = settings
         self.hasher = PasswordHasher()
         self._initialized = False
@@ -112,6 +114,21 @@ class Authentication:
             return user
         finally:
             self.login_attempts.settle(reservation, success=success)
+
+    def attempt(self, kind, key, peer, check):
+        """Run check() inside the shared sign-in limits; check returns a truthy value on success."""
+        source = self.digest(source_address(peer), "login-source")
+        reservation = self.login_attempts.reserve(source, self.digest(f"{kind}:{key}", "login-name"))
+        success = None
+        try:
+            result = check()
+            success = bool(result)
+            return result
+        finally:
+            self.login_attempts.settle(reservation, success=success)
+
+    def credential_digest(self, user):
+        return self.digest(user.credential_hash or "", "pending-credential")
 
     def register(self, username, password, invitation=None):
         self.initialize()

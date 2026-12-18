@@ -106,6 +106,14 @@ form. Invitation links are selectable and copyable, with expiry and revocation
 beside the list. Registration policy has an explicit save and an unsaved-change
 guard.
 
+Two-factor methods live under **Account** in one list per kind. Adding or removing
+one confirms the current password in an inline form. The second sign-in step keeps
+the compact login layout, offers the code field and the passkey button the account
+can use, and returns to sign-in. Show **Sign in with a passkey** only when the
+browser supports passkeys. When an administrator requires two-factor
+authentication, an account without a method sees only the setup screen and
+**Sign out**; the workspace opens as soon as a method is added.
+
 Ordinary users start imports with uploads and see no Chevereto controls. Private
 workspace state is cleared on session rejection. Keep temporary face data out of
 browser storage and screen-opening state.

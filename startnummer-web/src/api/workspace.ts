@@ -48,6 +48,18 @@ export async function currentSession() {
 export const signIn = async (username: string, password: string) =>
   unwrap(await api.POST('/api/session', { body: { username, password } }));
 
+export const completeSignIn = async (body: {
+  ticket: string;
+  code?: string;
+  passkey?: Record<string, unknown>;
+}) => unwrap(await api.POST('/api/session/second-factor', { body }));
+
+export const passkeySignInOptions = async () =>
+  unwrap(await api.POST('/api/passkeys/login/options'));
+
+export const passkeySignIn = async (ticket: string, credential: Record<string, unknown>) =>
+  unwrap(await api.POST('/api/passkeys/login', { body: { ticket, credential } }));
+
 export const signOut = async () => unwrap(await api.DELETE('/api/session'));
 export const listAlbums = async () => unwrap(await api.GET('/api/batches'));
 export const listDisciplines = async () => unwrap(await api.GET('/api/disciplines'));

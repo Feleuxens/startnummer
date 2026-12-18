@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Schema } from '../../api/types';
 import { api, message, unwrap } from '../../api/client';
 import UserPasswordReset from './UserPasswordReset';
+import UserSecondFactorReset from './UserSecondFactorReset';
 
 const cleanupWarning =
   ' The worker could not confirm cleanup. When it is back, revoke sessions again.';
@@ -9,26 +10,35 @@ const cleanupWarning =
 export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const [data, setData] = useState<Schema['AccountAdministration'] | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [required, setRequired] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [resetUser, setResetUser] = useState<Schema['UserInfo'] | null>(null);
+  const [resetFactorsUser, setResetFactorsUser] = useState<Schema['UserInfo'] | null>(null);
   const alive = useRef(true);
   const dirty = useRef(false);
+  const policyDirty = useRef(false);
+  function markDirty() {
+    onDirty(dirty.current || policyDirty.current);
+  }
   async function load() {
     const result = unwrap(await api.GET('/api/admin/accounts'));
     if (!alive.current) return;
+    // Registration and two-factor settings share a revision; keep it while either has a draft.
     setData((current) =>
-      dirty.current && current
+      (dirty.current || policyDirty.current) && current
         ? {
             ...result,
             revision: current.revision,
             registration_enabled: current.registration_enabled,
+            second_factor_required: current.second_factor_required,
           }
         : result,
     );
     if (!dirty.current) setEnabled(result.registration_enabled);
+    if (!policyDirty.current) setRequired(Boolean(result.second_factor_required));
   }
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -81,7 +91,7 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
                 );
                 if (!alive.current) return;
                 dirty.current = false;
-                onDirty(false);
+                markDirty();
                 setData({ ...data, ...saved });
                 setNotice('Registration settings saved.');
               });
@@ -95,7 +105,7 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
                 onChange={(event) => {
                   setEnabled(event.target.checked);
                   dirty.current = true;
-                  onDirty(true);
+                  markDirty();
                 }}
               />
               Allow public registration
@@ -112,12 +122,57 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
                 if (dirty.current && !window.confirm('Discard unsaved registration settings?'))
                   return;
                 dirty.current = false;
-                onDirty(false);
+                markDirty();
                 void run(load);
               }}
             >
               Reload registration
             </button>
+          </form>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (
+                required &&
+                !window.confirm(
+                  'Require two-factor authentication? Accounts without an authenticator app or passkey, including yours, must add one before they can continue.',
+                )
+              )
+                return;
+              void run(async () => {
+                const saved = unwrap(
+                  await api.PUT('/api/admin/second-factor-policy', {
+                    body: { revision: data.revision, second_factor_required: required },
+                  }),
+                );
+                if (!alive.current) return;
+                policyDirty.current = false;
+                markDirty();
+                setData({ ...data, ...saved });
+                setNotice('Two-factor settings saved.');
+                // Show the setup screen at once if this account now needs a method.
+                window.dispatchEvent(new Event('startnummer:session-check'));
+              });
+            }}
+          >
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={required}
+                disabled={busy}
+                onChange={(event) => {
+                  setRequired(event.target.checked);
+                  policyDirty.current = true;
+                  markDirty();
+                }}
+              />
+              Require two-factor authentication
+            </label>
+            <p className="muted">
+              Everyone must add an authenticator app or passkey. Until they do, new and existing
+              accounts can only add one after signing in, then continue to their workspace.
+            </p>
+            <button disabled={busy || !policyDirty.current}>Save two-factor settings</button>
           </form>
           <h3>Create invitation</h3>
           <form
@@ -221,7 +276,8 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
                 <div>
                   <strong>{user.username}</strong>
                   <span>
-                    {user.is_admin ? 'Administrator' : user.disabled ? 'Disabled' : 'Active'}
+                    {user.is_admin ? 'Administrator' : user.disabled ? 'Disabled' : 'Active'} ·{' '}
+                    {user.second_factor ? 'Two-factor on' : 'No two-factor'}
                   </span>
                 </div>
                 <div className="actions">
@@ -235,6 +291,16 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
                       >
                         Reset password…
                       </button>
+                      {user.second_factor && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Reset two-factor for ${user.username}`}
+                          onClick={() => setResetFactorsUser(user)}
+                        >
+                          Reset two-factor…
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}
@@ -303,6 +369,27 @@ export default function UserManagement({ onDirty }: { onDirty: (dirty: boolean) 
             ))}
           </ul>
         </>
+      )}
+      {resetFactorsUser && (
+        <UserSecondFactorReset
+          user={resetFactorsUser}
+          onClose={() => setResetFactorsUser(null)}
+          onSaved={(reviewCleared) => {
+            const { id, username } = resetFactorsUser;
+            setResetFactorsUser(null);
+            setError('');
+            setData(
+              (current) =>
+                current && {
+                  ...current,
+                  users: current.users.map((entry) =>
+                    entry.id === id ? { ...entry, second_factor: false } : entry,
+                  ),
+                },
+            );
+            setNotice(`Two-factor reset for ${username}.${reviewCleared ? '' : cleanupWarning}`);
+          }}
+        />
       )}
       {resetUser && (
         <UserPasswordReset

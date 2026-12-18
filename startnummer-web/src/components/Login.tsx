@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react';
 import type { Schema } from '../api/types';
+import { passkeysSupported } from '../features/accounts/passkeys';
 
 type Credentials = { username: string; password: string; code?: string; invitation?: string };
 
 export default function Login({
   status,
   onSubmit,
+  challenge,
+  onSecondFactor,
+  onPasskey,
+  onCancelChallenge,
   error,
   busy,
 }: {
   status: Schema['AuthStatus'];
   onSubmit: (mode: 'login' | 'setup' | 'register', credentials: Credentials) => Promise<void>;
+  challenge: Schema['SecondFactorPrompt'] | null;
+  onSecondFactor: (input: { code: string } | { passkey: true }) => Promise<void>;
+  onPasskey: () => Promise<void>;
+  onCancelChallenge: () => void;
   error: string;
   busy: boolean;
 }) {
@@ -29,6 +38,18 @@ export default function Login({
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
+  const [canUsePasskeys] = useState(passkeysSupported);
+  if (challenge)
+    return (
+      <SecondStep
+        challenge={challenge}
+        canUsePasskeys={canUsePasskeys}
+        onSubmit={onSecondFactor}
+        onCancel={onCancelChallenge}
+        error={error}
+        busy={busy}
+      />
+    );
   const mode = status.setup_required ? 'setup' : register ? 'register' : 'login';
   const creating = mode !== 'login';
   const title =
@@ -133,6 +154,11 @@ export default function Login({
                 : 'Sign in'}
         </button>
       </form>
+      {mode === 'login' && canUsePasskeys && (
+        <button className="passkey-sign-in" disabled={busy} onClick={() => void onPasskey()}>
+          Sign in with a passkey
+        </button>
+      )}
       {!status.setup_required && (register || status.registration_enabled) && (
         <button
           className="auth-switch"
@@ -151,6 +177,92 @@ export default function Login({
           <code>startnummer setup-code</code>.
         </p>
       )}
+    </main>
+  );
+}
+
+function SecondStep({
+  challenge,
+  canUsePasskeys,
+  onSubmit,
+  onCancel,
+  error,
+  busy,
+}: {
+  challenge: Schema['SecondFactorPrompt'];
+  canUsePasskeys: boolean;
+  onSubmit: (input: { code: string } | { passkey: true }) => Promise<void>;
+  onCancel: () => void;
+  error: string;
+  busy: boolean;
+}) {
+  const passkey = Boolean(challenge.passkey_options) && canUsePasskeys;
+  return (
+    <main className="login">
+      <div className="brand">
+        <span className="bib-mark" aria-hidden="true">
+          #
+        </span>
+        Startnummer
+      </div>
+      <h1>Confirm it’s you</h1>
+      <p>
+        {challenge.totp && passkey
+          ? 'Enter the code from your authenticator app, or use one of your passkeys.'
+          : challenge.totp
+            ? 'Enter the 6-digit code from your authenticator app.'
+            : passkey
+              ? 'Use one of your passkeys to finish signing in.'
+              : 'This browser cannot use your passkeys. Sign in from a browser that supports them, or ask an administrator to reset two-factor authentication.'}
+      </p>
+      {challenge.totp && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            void onSubmit({ code: String(data.get('code')) });
+          }}
+        >
+          <label>
+            Authentication code
+            <input
+              name="code"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9 ]{6,7}"
+              maxLength={7}
+              required
+              autoFocus
+              spellCheck={false}
+            />
+          </label>
+          {error && (
+            <p role="alert" className="error-text">
+              {error}
+            </p>
+          )}
+          <button className="primary" disabled={busy}>
+            {busy ? 'Please wait…' : 'Verify code'}
+          </button>
+        </form>
+      )}
+      {!challenge.totp && error && (
+        <p role="alert" className="error-text">
+          {error}
+        </p>
+      )}
+      {passkey && (
+        <button
+          className={challenge.totp ? 'passkey-sign-in' : 'passkey-sign-in primary'}
+          disabled={busy}
+          onClick={() => void onSubmit({ passkey: true })}
+        >
+          Use a passkey
+        </button>
+      )}
+      <button className="auth-switch" disabled={busy} onClick={onCancel}>
+        Back to sign in
+      </button>
     </main>
   );
 }

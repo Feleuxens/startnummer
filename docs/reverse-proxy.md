@@ -253,6 +253,7 @@ proxy configuration before relying on the per-source limit.
 | Startnummer rejects file/batch size          | Check import limits in Administration.                                                           |
 | Sign-in or saving returns 403                | Preserve public `Host`, `Origin`, and `X-Requested-With` headers.                                |
 | Sign-in succeeds but the next request is 401 | Use HTTPS with secure cookies; check the browser's cookie rejection reason.                      |
+| Passkeys are rejected or not offered         | Use the HTTPS hostname, not an IP address; preserve `Origin` and `Host`.                         |
 | Logs show only the proxy address             | Correct the trusted proxy peer and recreate the API.                                             |
 | API readiness returns 503                    | Read database/storage status and check [storage access](operations.md#check-persistent-storage). |
 | Nginx returns 502                            | Check API health, port/network membership, and Docker DNS.                                       |

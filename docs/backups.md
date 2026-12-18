@@ -3,13 +3,13 @@
 A Startnummer archive contains one account's saved work and referenced photos.
 Create a separate archive for each account, and keep copies away from the server.
 
-| Included                                         | Excluded                                    |
-| ------------------------------------------------ | ------------------------------------------- |
-| Photos, roster, and analysis                     | Temporary face data and model weights       |
-| Names, reviewed captions, and approvals          | Password hashes, sessions, and invitations  |
-| Jobs and publication history                     | Registration policy and gallery credentials |
-| Account username and original owner UUID         | Environment files and encryption keys       |
-| That account's saved limits and gallery identity | Chevereto's database and images             |
+| Included                                         | Excluded                                               |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| Photos, roster, and analysis                     | Temporary face data and model weights                  |
+| Names, reviewed captions, and approvals          | Password hashes, two-factor methods, and sessions      |
+| Jobs and publication history                     | Invitations, account policies, and gallery credentials |
+| Account username and original owner UUID         | Environment files and encryption keys                  |
+| That account's saved limits and gallery identity | Chevereto's database and images                        |
 
 Keep server configuration and key material separately. Application archives do not
 back up the whole account registry. To recover an entire multi-user installation

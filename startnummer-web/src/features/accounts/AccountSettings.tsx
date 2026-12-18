@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { api, message, unwrap } from '../../api/client';
 import CaptionNames from './CaptionNames';
+import SecondFactors from './SecondFactors';
 
 export default function AccountSettings({
   onDirty,
@@ -123,6 +124,7 @@ export default function AccountSettings({
           {notice}
         </p>
       )}
+      <SecondFactors />
       <section aria-labelledby="sessions-title">
         <h2 id="sessions-title">Sessions</h2>
         <p>

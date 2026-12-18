@@ -272,6 +272,10 @@ def parser():
     sub.add_parser("stop")
     sub.add_parser("migrate")
     sub.add_parser("setup-code", help="Print the local one-time administrator setup code")
+    recover_login = sub.add_parser(
+        "reset-second-factors", help="Remove an account's authenticator apps and passkeys and sign it out"
+    )
+    recover_login.add_argument("username")
     create = sub.add_parser("backup")
     create.add_argument("destination", type=Path)
     create.add_argument("--username", help="Account to back up; defaults to the administrator")
@@ -312,6 +316,19 @@ def main(argv=None):
             engine = create_engine(settings.database_url)
             try:
                 print(Authentication(engine, settings).setup_code())
+            finally:
+                engine.dispose()
+        elif args.command == "reset-second-factors":
+            from startnummer.app.auth import Authentication
+
+            engine = create_engine(settings.database_url)
+            try:
+                accounts = Authentication(engine, settings).accounts
+                found = accounts.find(args.username)
+                if found is None:
+                    raise WorkflowError("Account not found")
+                accounts.reset_second_factors(found[0].id)
+                print(f"Removed authenticator apps and passkeys for {found[0].username} and signed it out.")
             finally:
                 engine.dispose()
         elif args.command == "start":

@@ -6,21 +6,33 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, exists, or_, select, text
 from sqlalchemy.orm import Session
 
 from startnummer.adapters.db.schema import (
+    AuthChallengeRow,
     BatchRow,
     InstanceRow,
     IntegrationRow,
     InvitationRow,
+    PasskeyRow,
     SessionRow,
     SettingsRow,
+    TotpFactorRow,
     UserRow,
 )
 from startnummer.core.batch import Conflict, Missing, WorkflowError, now
 
-AUTH_TABLES = {"sn_users", "sn_instance", "sn_sessions", "sn_invitations", "sn_login_attempts"}
+AUTH_TABLES = {
+    "sn_users",
+    "sn_instance",
+    "sn_sessions",
+    "sn_invitations",
+    "sn_login_attempts",
+    "sn_totp_factors",
+    "sn_passkeys",
+    "sn_auth_challenges",
+}
 
 
 def username_key(username):
@@ -34,10 +46,24 @@ class Account:
     is_admin: bool
     credential_hash: str | None = field(default=None, repr=False)
     disabled: bool = False
+    # The installation requires a second factor and this account has none yet.
+    second_factor_setup_required: bool = False
 
 
-def account(row):
-    return Account(row.id, row.username, row.is_admin, row.password_hash, row.disabled)
+def account(row, *, setup_required=False):
+    return Account(row.id, row.username, row.is_admin, row.password_hash, row.disabled, setup_required)
+
+
+def has_second_factor(user_id):
+    return or_(
+        exists().where(TotpFactorRow.user_id == user_id),
+        exists().where(PasskeyRow.user_id == user_id),
+    )
+
+
+def second_factor_setup_required(db, user_id):
+    config = db.get(InstanceRow, 1)
+    return bool(config and config.second_factor_required) and not db.scalar(select(has_second_factor(user_id)))
 
 
 def utc(value: datetime):
@@ -213,7 +239,9 @@ class Accounts:
                     UserRow.disabled.is_(False),
                 )
             )
-            return account(row) if row else None
+            if row is None:
+                return None
+            return account(row, setup_required=second_factor_setup_required(db, row.id))
 
     def revoke(self, user_id, token_hash=None):
         with self.write() as db:
@@ -267,9 +295,11 @@ class Accounts:
     def administration(self):
         with Session(self.engine) as db:
             config = db.get(InstanceRow, 1)
+            enrolled = set(db.scalars(select(TotpFactorRow.user_id))) | set(db.scalars(select(PasskeyRow.user_id)))
             return {
                 "revision": config.revision,
                 "registration_enabled": config.registration_enabled,
+                "second_factor_required": config.second_factor_required,
                 "users": [
                     {
                         "id": row.id,
@@ -277,6 +307,7 @@ class Accounts:
                         "is_admin": row.is_admin,
                         "disabled": row.disabled,
                         "created_at": row.created_at,
+                        "second_factor": row.id in enrolled,
                     }
                     for row in db.scalars(select(UserRow).order_by(UserRow.created_at))
                 ],
@@ -304,6 +335,36 @@ class Accounts:
                 raise Conflict("Registration settings changed; reload before saving")
             config.registration_enabled, config.revision = enabled, revision + 1
             return {"revision": config.revision, "registration_enabled": enabled}
+
+    def set_second_factor_policy(self, revision, required):
+        with self.write() as db:
+            config = db.get(InstanceRow, 1)
+            if config.revision != revision:
+                raise Conflict("Account settings changed; reload before saving")
+            config.second_factor_required, config.revision = required, revision + 1
+            return {"revision": config.revision, "second_factor_required": required}
+
+    def reset_second_factors(self, user_id, *, admin=None):
+        """Remove every authenticator app and passkey, then sign the user out everywhere."""
+        with self.write() as db:
+            if admin is not None:
+                current = db.get(UserRow, admin.id)
+                if (
+                    current is None
+                    or current.disabled
+                    or not current.is_admin
+                    or current.password_hash != admin.credential_hash
+                ):
+                    raise Conflict("The administrator credentials changed; sign in again")
+                row = self._managed_user(db, user_id)
+            else:
+                row = db.get(UserRow, user_id)
+                if row is None:
+                    raise Missing("Account not found")
+            for table in (TotpFactorRow, PasskeyRow, AuthChallengeRow):
+                db.execute(delete(table).where(table.user_id == user_id))
+            db.execute(delete(SessionRow).where(SessionRow.user_id == user_id))
+            return account(row)
 
     def invite(self, creator, label, token_hash, hours):
         with self.write() as db:

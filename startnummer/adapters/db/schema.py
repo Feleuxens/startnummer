@@ -3,7 +3,20 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, false
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    false,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -27,6 +40,7 @@ class InstanceRow(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     admin_owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("sn_users.id"))
     registration_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    second_factor_required: Mapped[bool] = mapped_column(Boolean, server_default=false())
     revision: Mapped[int] = mapped_column(Integer, default=0)
 
 
@@ -45,6 +59,44 @@ class LoginAttemptRow(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reservation: Mapped[UUID | None] = mapped_column(Uuid)
+
+
+class TotpFactorRow(Base):
+    __tablename__ = "sn_totp_factors"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("sn_users.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(120))
+    # Encrypted with a key derived from the session secret.
+    secret: Mapped[str] = mapped_column(Text)
+    # The newest accepted time step; older codes cannot be replayed.
+    last_step: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PasskeyRow(Base):
+    __tablename__ = "sn_passkeys"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("sn_users.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(120))
+    credential_id: Mapped[str] = mapped_column(String(1400), unique=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary)
+    sign_count: Mapped[int] = mapped_column(Integer)
+    transports: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuthChallengeRow(Base):
+    """Short-lived, single-use state between two authentication requests."""
+
+    __tablename__ = "sn_auth_challenges"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(20))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("sn_users.id", ondelete="CASCADE"), index=True)
+    # A WebAuthn challenge or an encrypted pending TOTP secret.
+    value: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class InvitationRow(Base):

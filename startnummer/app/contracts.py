@@ -1,7 +1,7 @@
 """HTTP contracts used to generate the frontend's TypeScript client."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
@@ -35,6 +35,85 @@ class SessionInfo(BaseModel):
     gallery_url: str | None = None
     galleries: list[GalleryInfo] = Field(default_factory=list)
     is_admin: bool = False
+    # Two-factor authentication is required and this account must add a method first.
+    second_factor_setup_required: bool = False
+
+
+class SecondFactorPrompt(BaseModel):
+    """A password was accepted; one more step completes the sign-in."""
+
+    ticket: str
+    totp: bool
+    # PublicKeyCredentialRequestOptionsJSON when the account has passkeys.
+    passkey_options: dict[str, Any] | None = None
+
+
+class LoginResult(BaseModel):
+    session: SessionInfo | None = None
+    second_factor: SecondFactorPrompt | None = None
+
+
+class SecondFactorLogin(Input):
+    ticket: SecretStr = Field(min_length=1, max_length=128)
+    code: str | None = Field(default=None, max_length=16)
+    passkey: dict[str, Any] | None = None
+
+
+class PasskeyChallenge(BaseModel):
+    ticket: str
+    options: dict[str, Any]
+
+
+class PasskeyLogin(Input):
+    ticket: SecretStr = Field(min_length=1, max_length=128)
+    credential: dict[str, Any]
+
+
+class PasswordConfirmation(Input):
+    password: SecretStr = Field(min_length=1, max_length=1024)
+
+
+class AuthenticatorSetup(BaseModel):
+    ticket: str
+    secret: str
+    uri: str
+    # An SVG data URI with the otpauth:// URI as a QR code.
+    qr_code: str
+
+
+class AuthenticatorConfirmation(Input):
+    ticket: SecretStr = Field(min_length=1, max_length=128)
+    label: str = Field(default="", max_length=120)
+    code: str = Field(min_length=1, max_length=16)
+
+
+class PasskeyRegistration(Input):
+    ticket: SecretStr = Field(min_length=1, max_length=128)
+    label: str = Field(default="", max_length=120)
+    credential: dict[str, Any]
+
+
+class SecondFactorInfo(BaseModel):
+    id: UUID
+    kind: Literal["totp", "passkey"]
+    label: str
+    created_at: datetime
+    last_used_at: datetime | None = None
+
+
+class SecondFactorOverview(BaseModel):
+    required: bool
+    authenticators: list[SecondFactorInfo]
+    passkeys: list[SecondFactorInfo]
+
+
+class SecondFactorPolicy(Input):
+    revision: int = Field(ge=0)
+    second_factor_required: bool
+
+
+class AdminConfirmation(Input):
+    administrator_password: SecretStr = Field(min_length=1, max_length=1024)
 
 
 class AuthStatus(BaseModel):
@@ -82,6 +161,7 @@ class UserInfo(BaseModel):
     is_admin: bool
     disabled: bool
     created_at: datetime
+    second_factor: bool = False
 
 
 class InvitationInfo(BaseModel):
@@ -101,6 +181,7 @@ class InvitationRequest(Input):
 
 
 class AccountAdministration(RegistrationPolicy):
+    second_factor_required: bool = False
     users: list[UserInfo]
     invitations: list[InvitationInfo]
 

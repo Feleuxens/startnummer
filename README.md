@@ -45,6 +45,7 @@ does not match them to existing images by filename.
 | Connect Leafshutter                           | [Leafshutter](docs/leafshutter.md)     |
 | Connect Chevereto                             | [Chevereto](docs/chevereto.md)         |
 | Invite users or change registration settings  | [Accounts](docs/accounts.md)           |
+| Set up two-factor authentication or passkeys  | [Accounts](docs/accounts.md)           |
 | Set up HTTPS with Nginx                       | [Reverse proxy](docs/reverse-proxy.md) |
 | Check status, change limits, or update        | [Operations](docs/operations.md)       |
 | Back up or recover saved work                 | [Backups](docs/backups.md)             |

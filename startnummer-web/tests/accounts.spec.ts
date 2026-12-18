@@ -1,6 +1,34 @@
+import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 const password = 'synthetic-browser-password';
+
+function totp(secret: string, offsetSeconds = 0) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const character of secret.replace(/=+$/, '')) {
+    bits += alphabet.indexOf(character).toString(2).padStart(5, '0');
+  }
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor((Date.now() / 1000 + offsetSeconds) / 30)));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  const offset = digest.readUInt8(digest.length - 1) & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+async function addAuthenticatorApp(page: Page, label: string) {
+  await page.getByRole('button', { name: 'Add authenticator app', exact: true }).click();
+  await page.getByLabel('Name', { exact: true }).fill(label);
+  await page.getByLabel('Current password', { exact: true }).last().fill(password);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+  const secret = (await page.locator('.second-factor-form code').textContent()) ?? '';
+  await page.getByLabel('Code from the app', { exact: true }).fill(totp(secret));
+  await page.getByRole('button', { name: 'Add authenticator app', exact: true }).click();
+  return secret;
+}
 
 test('setup, invitations, registration, and account recovery', async ({ page, browser }) => {
   await page.goto('/');
@@ -134,4 +162,101 @@ test('setup, invitations, registration, and account recovery', async ({ page, br
   await guest.getByRole('button', { name: 'Sign out all sessions', exact: true }).click();
   await expect(guest.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await context.close();
+});
+
+test('authenticator apps, passkeys, enforcement, and two-factor reset', async ({ browser }) => {
+  // Passkeys need a hostname, so this user's browser opens the fixture through localhost.
+  const context = await browser.newContext({ baseURL: 'http://localhost:8101' });
+  const user = await context.newPage();
+  const cdp = await context.newCDPSession(user);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await user.goto('/');
+  await user.getByRole('button', { name: 'Create an account', exact: true }).click();
+  await user.getByLabel('Username', { exact: true }).fill('keyholder');
+  await user.getByLabel('Password', { exact: true }).fill(password);
+  await user.getByLabel('Confirm password', { exact: true }).fill(password);
+  await user.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(user.getByRole('heading', { name: 'Saved albums', exact: true })).toBeVisible();
+
+  await user.getByRole('button', { name: 'Account', exact: true }).click();
+  const methods = user.getByRole('region', { name: 'Two-factor authentication', exact: true });
+  await expect(methods.getByText('No authenticator apps yet.')).toBeVisible();
+  const secret = await addAuthenticatorApp(user, 'Phone');
+  await expect(methods.getByRole('status')).toContainText('Phone added');
+  await methods.getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await methods.getByLabel('Name', { exact: true }).fill('Laptop');
+  await methods.getByLabel('Current password', { exact: true }).fill(password);
+  await methods.getByRole('button', { name: 'Create passkey', exact: true }).click();
+  await expect(methods.getByRole('status')).toContainText('Laptop added');
+  await expect(methods.getByText('Phone', { exact: true })).toBeVisible();
+  await expect(methods.getByText('Laptop', { exact: true })).toBeVisible();
+  await user.screenshot({ path: test.info().outputPath('two-factor-desktop.png'), fullPage: true });
+
+  await user.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await user.getByLabel('Username', { exact: true }).fill('keyholder');
+  await user.getByLabel('Password', { exact: true }).fill(password);
+  await user.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(user.getByRole('heading', { name: 'Confirm it’s you' })).toBeVisible();
+  await user.setViewportSize({ width: 390, height: 844 });
+  await user.screenshot({ path: test.info().outputPath('second-step-mobile.png'), fullPage: true });
+  await user.getByLabel('Authentication code', { exact: true }).fill('000000');
+  await user.getByRole('button', { name: 'Verify code', exact: true }).click();
+  await expect(user.getByRole('alert')).toContainText('not accepted');
+  // The setup code's time step is used; the next one is accepted as clock drift.
+  await user.getByLabel('Authentication code', { exact: true }).fill(totp(secret, 30));
+  await user.getByRole('button', { name: 'Verify code', exact: true }).click();
+  await expect(user.getByRole('heading', { name: 'Saved albums', exact: true })).toBeVisible();
+
+  await user.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await user.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  await expect(user.getByRole('heading', { name: 'Saved albums', exact: true })).toBeVisible();
+
+  const page = await browser.newPage();
+  await page.goto('http://127.0.0.1:8101/');
+  await page.getByLabel('Username', { exact: true }).fill('administrator');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Administration', exact: true }).click();
+  const accounts = page.getByRole('region', { name: 'Accounts and invitations', exact: true });
+  await accounts.getByLabel('Require two-factor authentication').check();
+  page.once('dialog', (dialog) => dialog.accept());
+  await accounts.getByRole('button', { name: 'Save two-factor settings', exact: true }).click();
+  // The administrator has no method yet, so only setup is available.
+  await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('enforced-setup.png'), fullPage: true });
+  await addAuthenticatorApp(page, 'Admin phone');
+  await expect(page.getByRole('heading', { name: 'Saved albums', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Administration', exact: true }).click();
+  await expect(accounts.getByText('Active · Two-factor on').first()).toBeVisible();
+  await accounts
+    .getByRole('button', { name: 'Reset two-factor for keyholder', exact: true })
+    .click();
+  const reset = page.getByRole('dialog', { name: 'Reset two-factor authentication for keyholder' });
+  await reset.getByLabel('Your administrator password', { exact: true }).fill(password);
+  await reset.getByRole('button', { name: 'Reset two-factor', exact: true }).click();
+  await expect(reset).toBeHidden();
+  await expect(accounts.getByRole('status')).toContainText('Two-factor reset for keyholder');
+
+  await user.reload();
+  await user.getByLabel('Username', { exact: true }).fill('keyholder');
+  await user.getByLabel('Password', { exact: true }).fill(password);
+  await user.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(user.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
+  await user.screenshot({
+    path: test.info().outputPath('enforced-setup-mobile.png'),
+    fullPage: true,
+  });
+  await context.close();
+  await page.close();
 });

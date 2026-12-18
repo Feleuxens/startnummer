@@ -80,7 +80,7 @@ def test_admin_authentication_settings_limits_and_health_without_secrets(environ
         response = client.post(
             "/api/session", headers=headers, json={"username": "photographer", "password": "test-password"}
         )
-        assert response.json()["is_admin"]
+        assert response.json()["session"]["is_admin"]
         response = client.get("/api/admin")
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store, private"
