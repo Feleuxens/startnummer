@@ -27,6 +27,7 @@ from startnummer.core.enums import Source, Status
 from startnummer.core.models import Confident, Subject
 from startnummer.core.record import AnalysisRecord
 from startnummer.core.sports.athletics import AthleticsDiscipline, AthleticsEvent
+from tests.raceresult_fixture import FakeEvent
 from tests.test_entrylist_parser import results_html
 from tests.test_leafshutter import UploadingLeafshutter
 from tests.test_photo_dates import dated_image
@@ -54,7 +55,7 @@ def create_fixture():
         chevereto_url=None if administration else "http://gallery.test",
         chevereto_dsn=None if administration else "mysql://fixture:fixture-password@gallery.test/gallery",
         integration_key=Fernet.generate_key().decode() if administration else None,
-        roster_hosts=("roster.test",),
+        roster_hosts=("roster.test", "my.raceresult.com"),
     )
     worker = Worker(store, blobs, sessions, Detector(), Ocr(), Faces())
     private_server = session_server(sessions, settings.worker_secret, 0, state=lambda: worker.state)
@@ -73,7 +74,11 @@ def create_fixture():
     def leafshutter_factory(url, token):
         return Leafshutter(url, token, transport=httpx.MockTransport(leafshutter))
 
+    event = FakeEvent()
+
     def fetch(url, *, roster=False):
+        if roster and "my.raceresult.com" in url:
+            return event(url)
         if roster:
             return results_html().encode() if "/Resultoverview/" in url else HTML
         return image_bytes()

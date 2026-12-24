@@ -35,6 +35,37 @@ class Athlete(BaseModel):
     athlete_id: UUID | None = None  # optional roster identity
 
 
+class Race(BaseModel):
+    """One race of a running event. Photos and roster entries refer to its ID."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+    id: str
+    source_name: str = ""  # published name; empty for a race added during review
+    name: str | None = None  # replaces the published name in the interface and captions
+
+    @property
+    def label(self) -> str:
+        return self.name or self.source_name
+
+
+class RankingKind(StrEnum):
+    GENDER = "gender"
+    OVERALL = "overall"
+    AGE_GROUP = "age_group"
+
+
+class Placing(BaseModel):
+    """A published rank. Results stay separate from the roster, linked by bib."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+    bib: str
+    race: str
+    kind: RankingKind
+    rank: int = Field(ge=1)
+    # "men", "women", "boys", "girls", or the category as published.
+    category: str = ""
+
+
 class CaptionNameOverride(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_name: str = Field(min_length=1, max_length=200)

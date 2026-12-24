@@ -22,8 +22,9 @@ through CoreML and the Neural Engine.
 ## What you can do
 
 - Import photos from Leafshutter or Chevereto, or upload JPEG, PNG, and WebP files.
-- Load a roster from a Competitoroverview or Resultoverview URL or HTML file,
-  or work without one.
+- Load a roster from a my.raceresult.com event, or from a Competitoroverview or
+  Resultoverview URL or HTML file, or work without one.
+- Caption running events with their own race names and, if you like, placings.
 - Match athletes using bib reads and face matches within the album.
 - Correct a caption, assign a person from the roster, or name a detected face.
 - Assign one discipline to a sequence of photos.

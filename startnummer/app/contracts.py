@@ -1,17 +1,22 @@
 """HTTP contracts used to generate the frontend's TypeScript client."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, field_validator, model_validator
 
 from startnummer.app.settings import DEFAULT_MAX_CONCURRENT_JOBS
 from startnummer.core.batch import Batch, DescriptionWrite, Job, Publication
 from startnummer.core.description import caption_name_key
+from startnummer.core.enums import Lang
 from startnummer.core.interfaces import EntryList
-from startnummer.core.models import CaptionNameOverride
+from startnummer.core.models import CaptionNameOverride, RankingKind
 from startnummer.core.sports.athletics import AthleticsDiscipline
+
+# Races are named by an album; the service checks that the album has the race.
+RaceId = Annotated[str, StringConstraints(pattern=r"^(contest|race)-[0-9a-z]{1,32}$")]
+DisciplineChoice = AthleticsDiscipline | RaceId
 
 
 class Input(BaseModel):
@@ -324,6 +329,8 @@ class RuntimeSettings(Input):
 class CaptionNames(Input):
     revision: int = Field(default=0, ge=0)
     overrides: list[CaptionNameOverride] = Field(default_factory=list, max_length=1000)
+    # Wording of placings in running captions. Leave out to keep the saved language.
+    caption_language: Lang | None = None
 
     @model_validator(mode="after")
     def unique_names(self):
@@ -333,10 +340,24 @@ class CaptionNames(Input):
         return self
 
 
+class RaceEdit(Input):
+    # Leave out to add a race.
+    id: str | None = Field(default=None, min_length=1, max_length=64)
+    # Blank restores the published name of an imported race.
+    name: str = Field(default="", max_length=200)
+
+    @field_validator("name")
+    @classmethod
+    def trim_name(cls, value):
+        return " ".join(value.split())
+
+
 class AlbumSettings(CaptionNames):
     revision: int = Field(ge=0)
     name: str
     meet_name: str | None = None
+    # Running albums: the complete list of races. Leave out to keep the saved ones.
+    races: list[RaceEdit] | None = Field(default=None, max_length=200)
 
     @field_validator("name")
     @classmethod
@@ -409,7 +430,10 @@ class Selected(Input):
 
 
 class DisciplineAssignment(Selected):
-    discipline: AthleticsDiscipline
+    # Running albums take a race ID or "no_event".
+    discipline: DisciplineChoice
+    # Running albums: which ranking the captions include.
+    placing: Literal["keep", "none"] | RankingKind = "keep"
     caption_names_revision: int | None = Field(default=None, ge=0)
     album_settings_revision: int | None = Field(default=None, ge=0)
 
@@ -418,7 +442,7 @@ class DisciplineChange(BaseModel):
     photo_id: UUID
     revision: int
     display_name: str
-    before_discipline: AthleticsDiscipline | None
+    before_discipline: DisciplineChoice | None
     manual_discipline: bool
     before_caption: str | None
     after_caption: str | None
@@ -429,7 +453,7 @@ class DisciplineChange(BaseModel):
 class DisciplinePreview(BaseModel):
     caption_names_revision: int | None = None
     album_settings_revision: int | None = None
-    discipline: AthleticsDiscipline
+    discipline: DisciplineChoice
     photos: list[DisciplineChange]
 
 
@@ -479,7 +503,8 @@ class Edit(Input):
     roster_index: int | None = Field(default=None, ge=0)
     athlete_name: str | None = None
     club: str | None = None
-    discipline: AthleticsDiscipline | None = None
+    discipline: DisciplineChoice | None = None
+    placing: RankingKind | None = None
     replace_existing: bool = False
     conflicts_resolved: bool = False
     face_session_id: str | None = None

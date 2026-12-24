@@ -278,7 +278,7 @@ def analyze_album(
             continue
         photo.record.event = get(photo.record.sport).resolve(photo.record.event, photo.record.subjects)
         photo.record.status = _status(photo, min_bib_confidence, entry_list is not None)
-        photo.record.description = build_description(photo.record)
+        photo.record.description = build_description(photo.record, album=album)
         if on_faces:
             for subject_index, grouped in enumerate(photo.grouped):
                 if grouped.faces:

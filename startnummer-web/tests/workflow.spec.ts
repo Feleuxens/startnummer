@@ -2339,3 +2339,66 @@ test('uploads retain the browser file modification times for sorting', async ({ 
     '2021-01-01T00:00:00Z',
   ]);
 });
+
+test('import a raceresult event, include placings, and rename a race', async ({ page }) => {
+  await login(page);
+  await page.getByRole('button', { name: 'New batch', exact: true }).last().click();
+  await page.getByLabel('Album URL').fill('http://gallery.test/album/a');
+  await page.getByLabel('Supported URL', { exact: true }).check();
+  const sport = page.getByRole('combobox', { name: 'Sport' });
+  await expect(sport).toHaveValue('athletics');
+  await page.getByLabel('Roster URL').fill('https://my.raceresult.com/123456/home');
+  await expect(sport).toHaveValue('running');
+  await page.getByRole('button', { name: 'Preview roster names', exact: true }).click();
+  await expect(page.getByText('Races: Halbmarathon · Kinderlauf · Staffellauf')).toBeVisible();
+  await page.getByLabel('Album name', { exact: true }).fill('City run');
+  await page.getByRole('button', { name: 'Import and preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyze batch', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Name detected face 1', exact: true })).toBeEnabled(
+    { timeout: 15000 },
+  );
+
+  const caption = page.getByLabel('Reviewed caption');
+  await expect(caption).toHaveValue(
+    'Alex Example (12, Example Club) | Halbmarathon | Example Run 2026',
+  );
+  await page.getByLabel('Include placing in caption').check();
+  await expect(page.getByText('Alex Example: place 2, men')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Ranking', exact: true }).selectOption('age_group');
+  await expect(page.getByText('Alex Example: place 1, Master M30')).toBeVisible();
+  await page.getByRole('button', { name: 'Save caption and corrections', exact: true }).click();
+  await expect(caption).toHaveValue(/\| Halbmarathon, 1\. Platz Master M30 \|/);
+
+  await page.getByRole('button', { name: 'Edit album…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Album settings', exact: true });
+  await dialog.getByRole('button', { name: 'Refresh results', exact: true }).click();
+  await expect(dialog.getByText(/5 placings, read/)).toBeVisible();
+  await dialog.getByLabel('Race name 1', { exact: true }).fill('21,1 km');
+  await expect(dialog.getByRole('button', { name: 'Refresh results', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Add race', exact: true }).click();
+  await dialog.getByLabel('Race name 4', { exact: true }).fill('Firmenlauf');
+  await dialog.getByLabel('Placing language').selectOption('en');
+  await dialog.screenshot({ path: test.info().outputPath('running-settings-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await dialog.screenshot({ path: test.info().outputPath('running-settings-mobile.png') });
+  await dialog.getByRole('button', { name: 'Save album settings', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(caption).toHaveValue(/\| 21,1 km, 1st place Master M30 \|/);
+  await page.screenshot({ path: test.info().outputPath('running-review.png') });
+
+  await page.getByRole('button', { name: 'Select photos', exact: true }).click();
+  await page
+    .getByRole('checkbox', { name: /^Select .*jpg/ })
+    .first()
+    .check();
+  await page.getByRole('button', { name: 'Assign discipline…', exact: true }).click();
+  const bulk = page.getByRole('dialog', { name: /Assign race to 1/ });
+  await bulk.getByRole('combobox', { name: 'Race for selected photos' }).selectOption('Firmenlauf');
+  await bulk.getByLabel('Placing in captions').selectOption('none');
+  await bulk.getByRole('button', { name: 'Preview caption changes', exact: true }).click();
+  await expect(bulk.getByText(/\| Firmenlauf \| Example Run 2026/)).toBeVisible();
+  await bulk.screenshot({ path: test.info().outputPath('running-bulk.png') });
+  await bulk.getByRole('button', { name: 'Assign to 1 photo', exact: true }).click();
+  await expect(bulk).toBeHidden();
+});

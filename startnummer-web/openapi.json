@@ -1583,6 +1583,56 @@
         }
       }
     },
+    "/api/batches/{batch_id}/results": {
+      "post": {
+        "summary": "Refresh Results",
+        "operationId": "refresh_results_api_batches__batch_id__results_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/batches/{batch_id}/photos/{photo_id}/caption-suggestion": {
       "post": {
         "summary": "Refresh Caption Suggestion",
@@ -3043,6 +3093,36 @@
             "type": "array",
             "title": "Caption Name Overrides"
           },
+          "races": {
+            "items": {
+              "$ref": "#/components/schemas/Race"
+            },
+            "type": "array",
+            "title": "Races"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Placing"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "results_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Results Updated At"
+          },
+          "caption_language": {
+            "$ref": "#/components/schemas/Lang",
+            "default": "de"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3059,6 +3139,10 @@
           "roster_source",
           "settings_revision",
           "caption_name_overrides",
+          "races",
+          "results",
+          "results_updated_at",
+          "caption_language",
           "created_at"
         ],
         "title": "Album"
@@ -3078,6 +3162,16 @@
             "maxItems": 1000,
             "title": "Overrides"
           },
+          "caption_language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lang"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -3092,6 +3186,21 @@
               }
             ],
             "title": "Meet Name"
+          },
+          "races": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RaceEdit"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Races"
           }
         },
         "additionalProperties": false,
@@ -3182,6 +3291,9 @@
               },
               {
                 "$ref": "#/components/schemas/HandballEvent"
+              },
+              {
+                "$ref": "#/components/schemas/RunningEvent"
               }
             ],
             "title": "Event",
@@ -3189,7 +3301,8 @@
               "propertyName": "sport",
               "mapping": {
                 "athletics": "#/components/schemas/AthleticsEvent",
-                "handball": "#/components/schemas/HandballEvent"
+                "handball": "#/components/schemas/HandballEvent",
+                "running": "#/components/schemas/RunningEvent"
               }
             }
           },
@@ -3722,6 +3835,15 @@
               }
             ],
             "title": "Roster Names"
+          },
+          "sport": {
+            "type": "string",
+            "enum": [
+              "athletics",
+              "running"
+            ],
+            "title": "Sport",
+            "default": "athletics"
           }
         },
         "type": "object",
@@ -3755,6 +3877,15 @@
           "name_order": {
             "$ref": "#/components/schemas/NameOrder",
             "default": "auto"
+          },
+          "sport": {
+            "type": "string",
+            "enum": [
+              "athletics",
+              "running"
+            ],
+            "title": "Sport",
+            "default": "athletics"
           }
         },
         "type": "object",
@@ -3798,6 +3929,16 @@
             "type": "array",
             "maxItems": 1000,
             "title": "Overrides"
+          },
+          "caption_language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lang"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -4207,7 +4348,32 @@
             "title": "Photos"
           },
           "discipline": {
-            "$ref": "#/components/schemas/AthleticsDiscipline"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AthleticsDiscipline"
+              },
+              {
+                "type": "string",
+                "pattern": "^(contest|race)-[0-9a-z]{1,32}$"
+              }
+            ],
+            "title": "Discipline"
+          },
+          "placing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "keep",
+                  "none"
+                ]
+              },
+              {
+                "$ref": "#/components/schemas/RankingKind"
+              }
+            ],
+            "title": "Placing",
+            "default": "keep"
           },
           "caption_names_revision": {
             "anyOf": [
@@ -4263,9 +4429,14 @@
                 "$ref": "#/components/schemas/AthleticsDiscipline"
               },
               {
+                "type": "string",
+                "pattern": "^(contest|race)-[0-9a-z]{1,32}$"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Before Discipline"
           },
           "manual_discipline": {
             "type": "boolean",
@@ -4377,7 +4548,16 @@
             "title": "Album Settings Revision"
           },
           "discipline": {
-            "$ref": "#/components/schemas/AthleticsDiscipline"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AthleticsDiscipline"
+              },
+              {
+                "type": "string",
+                "pattern": "^(contest|race)-[0-9a-z]{1,32}$"
+              }
+            ],
+            "title": "Discipline"
           },
           "photos": {
             "items": {
@@ -4486,6 +4666,21 @@
                 "$ref": "#/components/schemas/AthleticsDiscipline"
               },
               {
+                "type": "string",
+                "pattern": "^(contest|race)-[0-9a-z]{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discipline"
+          },
+          "placing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankingKind"
+              },
+              {
                 "type": "null"
               }
             ]
@@ -4561,6 +4756,13 @@
             },
             "type": "array",
             "title": "Name Parsing"
+          },
+          "races": {
+            "items": {
+              "$ref": "#/components/schemas/Race"
+            },
+            "type": "array",
+            "title": "Races"
           }
         },
         "type": "object",
@@ -5155,6 +5357,14 @@
           "cancelled"
         ],
         "title": "JobState"
+      },
+      "Lang": {
+        "type": "string",
+        "enum": [
+          "en",
+          "de"
+        ],
+        "title": "Lang"
       },
       "LeafshutterConnection": {
         "properties": {
@@ -5791,6 +6001,41 @@
         "title": "Placement",
         "description": "A photo in one gallery, with the description Startnummer last saw there."
       },
+      "Placing": {
+        "properties": {
+          "bib": {
+            "type": "string",
+            "title": "Bib"
+          },
+          "race": {
+            "type": "string",
+            "title": "Race"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RankingKind"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Rank"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "bib",
+          "race",
+          "kind",
+          "rank",
+          "category"
+        ],
+        "title": "Placing",
+        "description": "A published rank. Results stay separate from the roster, linked by bib."
+      },
       "PropagationApply": {
         "properties": {
           "source": {
@@ -6237,6 +6482,73 @@
         "title": "PublishTarget",
         "description": "The gallery a batch publishes to, and the album new photos go to there."
       },
+      "Race": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name",
+            "default": ""
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_name",
+          "name"
+        ],
+        "title": "Race",
+        "description": "One race of a running event. Photos and roster entries refer to its ID."
+      },
+      "RaceEdit": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RaceEdit"
+      },
+      "RankingKind": {
+        "type": "string",
+        "enum": [
+          "gender",
+          "overall",
+          "age_group"
+        ],
+        "title": "RankingKind"
+      },
       "Registration": {
         "properties": {
           "username": {
@@ -6348,6 +6660,38 @@
           "digest"
         ],
         "title": "RosterPreview"
+      },
+      "RunningEvent": {
+        "properties": {
+          "sport": {
+            "type": "string",
+            "const": "running",
+            "title": "Sport",
+            "default": "running"
+          },
+          "discipline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Confident_str_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankingKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "RunningEvent"
       },
       "RuntimeSettings": {
         "properties": {
@@ -6703,7 +7047,8 @@
         "type": "string",
         "enum": [
           "athletics",
-          "handball"
+          "handball",
+          "running"
         ],
         "title": "Sport"
       },

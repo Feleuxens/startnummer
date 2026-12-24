@@ -3,11 +3,16 @@
 from startnummer.app.contracts import CaptionNames
 from startnummer.core.batch import Conflict
 from startnummer.core.description import caption_name_key
+from startnummer.core.enums import Lang
 
 
 def caption_preferences(store, owner_id, *, session=None):
     revision, document = store.runtime_settings(owner_id, session=session)
-    return CaptionNames(revision=revision, overrides=document.get("caption_name_overrides", []))
+    return CaptionNames(
+        revision=revision,
+        overrides=document.get("caption_name_overrides", []),
+        caption_language=document.get("caption_language", Lang.DE),
+    )
 
 
 def album_caption_overrides(album, account_names):

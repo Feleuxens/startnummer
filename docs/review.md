@@ -18,7 +18,13 @@ Startnummer does not automatically exclude those preview files.
 
 Choose the roster independently: upload Competitoroverview or Resultoverview HTML,
 or enter the page's URL. You can combine either roster source with either photo
-source. The supported URL source is `ergebnisse.leichtathletik.de` by default.
+source. The supported URL sources are `ergebnisse.leichtathletik.de` and
+`my.raceresult.com` by default.
+
+For a running event on my.raceresult.com, choose **Supported URL** and paste the
+event's link, such as `https://my.raceresult.com/123456/home`. Any page of the event
+works. See [Caption a running event](#caption-a-running-event). A saved
+my.raceresult.com page contains no athletes, so use the link instead of an HTML file.
 
 If you have no official list, choose **No roster**. Analysis still detects people,
 reads visible bibs, and groups matching faces. Give a detected person a **Name**
@@ -58,7 +64,8 @@ retrying. Existing saved albums keep their names and captions.
 
 Enter an album name and, if you want it in captions, a meet name. Choose **Import
 and preview**. Check the saved photo count and roster sample before continuing.
-The roster parser leaves the meet name blank, so supply it yourself if needed.
+A my.raceresult.com event supplies its name as the meet name when you leave the
+field blank. Other rosters don't, so enter it yourself if needed.
 
 Uploading a photo does not link it to a gallery image. Import from a Chevereto
 album when you want to update that album's existing descriptions.
@@ -176,6 +183,56 @@ after saving, **Analysis suggestion** shows the updated generated text. Choose
 **Use generated caption** and save to replace your text and resume automatic
 caption generation. Excluding every named person leaves the generated caption
 empty, so it cannot be approved.
+
+### Caption a running event
+
+Races have their own names and distances, so a running album lists its own races
+instead of the track and field disciplines. Startnummer sets **Sport** to **Running**
+when you paste a my.raceresult.com link. Choose **Track and field** instead for a
+track meet hosted there.
+
+The import reads the participant list and adds people from the results for races that
+publish no participants. People without a displayed bib keep an empty one. A relay team
+is one entry with the team's name and bib.
+
+When everyone matched in a photo entered the same race, it is suggested. Choose another
+under **Race** if needed. The caption then looks like this:
+
+```text
+Alex Example (12, Example Club) | Halbmarathon | City Run
+```
+
+To rename a race, choose **Edit album…** and enter the name under **Races**. This changes
+the name in captions of this album only. Leave the field blank to return to the
+published name. Choose **Add race** if one is missing, for example without a roster.
+You can remove a race once no photo or roster entry uses it.
+
+#### Include placings
+
+Check **Include placing in caption** and save. The option appears when a named person
+has a published placing in the photo's race. If there are several rankings, choose
+between gender, overall, and age group.
+
+```text
+Alex Example (12, Example Club) | Halbmarathon, 2. Platz Männer | City Run
+```
+
+With several people, each placing appears beside its name. For a sequence of photos, set
+**Placing in captions** in the **Assign discipline…** dialog.
+
+Placings are saved when you import. If results were missing or have been corrected,
+choose **Edit album…**, then **Refresh results**. Generated captions with a changed
+placing need approval again; manually edited captions are kept.
+
+**Placing language** in the same dialog switches between `2. Platz Männer` and
+`2nd place men`. It starts with the language of the event's country: German for
+Germany, Austria, and Liechtenstein, and English elsewhere. If the country is unknown
+or has several languages, Startnummer uses **Placing language for running albums** from
+your **Account** page. Race and age group names stay as published.
+
+Check placings before approving. Organizers set up their own lists, so compare a few with
+the event's results page. Team rankings and separate championship rankings within
+a race are not imported.
 
 ### Correct a sequence of disciplines
 

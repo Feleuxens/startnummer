@@ -5,7 +5,7 @@ from typing import Protocol, runtime_checkable
 from pydantic import BaseModel, Field
 
 from startnummer.core.enums import NameOrder
-from startnummer.core.models import Athlete
+from startnummer.core.models import Athlete, Race
 from startnummer.core.record import AnalysisRecord
 from startnummer.core.sports import Event
 from startnummer.core.types import FaceDetection, OcrResult, PersonDetection
@@ -22,6 +22,8 @@ class EntryList(BaseModel):
     athletes: list[Athlete] = Field(default_factory=list)
     name_order: NameOrder = NameOrder.AUTO
     name_parsing: list[RosterName] = Field(default_factory=list)
+    # Races named by the source. Import moves them to the album, where they can be renamed.
+    races: list[Race] = Field(default_factory=list)
 
     def by_bib(self, bib: str) -> Athlete | None:
         return next((a for a in self.athletes if a.bib == bib), None)

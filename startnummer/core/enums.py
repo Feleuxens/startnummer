@@ -6,6 +6,7 @@ from enum import StrEnum
 class Sport(StrEnum):
     ATHLETICS = "athletics"
     HANDBALL = "handball"
+    RUNNING = "running"
 
 
 class Lang(StrEnum):

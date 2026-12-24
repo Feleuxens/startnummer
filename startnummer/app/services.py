@@ -3,11 +3,11 @@
 import asyncio
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import PurePath
 from urllib.parse import urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from PIL import Image
@@ -17,10 +17,12 @@ from startnummer.adapters.entrylist.ergebnisse_leichtathletik_de import (
     LeichtathletikDeEntryListParser,
     UnsupportedRosterPage,
 )
+from startnummer.adapters.entrylist.raceresult import EventResults, RaceResultEvent, is_raceresult
+from startnummer.adapters.entrylist.resultoverview import result_discipline
 from startnummer.adapters.face.sessions import propagation_problem
 from startnummer.adapters.leafshutter import UploadExpired
 from startnummer.adapters.photo_dates import capture_time, modified_time
-from startnummer.app.captions import album_caption_overrides, caption_overrides
+from startnummer.app.captions import album_caption_overrides, caption_overrides, caption_preferences
 from startnummer.app.contracts import (
     DisciplineChange,
     DisciplinePreview,
@@ -50,14 +52,15 @@ from startnummer.core.batch import (
 )
 from startnummer.core.description import build_description
 from startnummer.core.entrytable import ATHLETE_AUTO, match_subject, trusted_bib_values
-from startnummer.core.enums import NameOrder, Source, Sport, Status
+from startnummer.core.enums import Lang, NameOrder, Source, Sport, Status
 from startnummer.core.errors import BlobNotFound
 from startnummer.core.interfaces import EntryList
-from startnummer.core.models import Athlete, Confident, Subject
+from startnummer.core.models import Athlete, Confident, Race, RankingKind, Subject
 from startnummer.core.pipeline import STRONG_BIB_CONFIDENCE
 from startnummer.core.record import Album, AnalysisRecord
 from startnummer.core.sports import get
 from startnummer.core.sports.athletics import AthleticsDiscipline, AthleticsEvent
+from startnummer.core.sports.running import NO_EVENT, RunningEvent
 
 
 @dataclass
@@ -78,6 +81,12 @@ class ImportRejected(WorkflowError):
 
 class ImportConflict(ImportRejected, Conflict):
     pass
+
+
+# Startnummer words placings in German or English. Countries where the event's
+# language isn't clear use the account's choice.
+GERMAN_COUNTRIES = {"DE", "AT", "LI"}
+MULTILINGUAL_COUNTRIES = {"CH", "BE", "LU"}
 
 
 def import_size_limit(limit):
@@ -161,17 +170,27 @@ class Services:
             return self.gallery.snapshot(kind=kind, url=url)
         return self.gallery.snapshot()
 
-    def _read_roster(self, roster_html, roster_url, name_order):
+    def _read_roster(self, roster_html, roster_url, name_order, sport=Sport.ATHLETICS):
         roster_url = (roster_url or "").strip() or None
         if roster_html is not None and roster_url:
             raise ImportRejected("roster", "Choose only one roster source, Upload HTML or Supported URL.")
-        if roster_url:
+        raceresult = is_raceresult(roster_url)
+        if roster_url and not raceresult:
             try:
                 roster_html = self.fetch(roster_url, roster=True)
             except WorkflowError as exc:
                 raise ImportRejected("roster", str(exc)) from exc
         roster = EntryList(name_order=name_order)
-        if roster_html is not None:
+        if raceresult:
+            try:
+                roster = self._raceresult(roster_url).roster(name_order=name_order)
+            except WorkflowError as exc:
+                raise ImportRejected("roster", str(exc)) from exc
+            except ValueError as exc:
+                raise ImportRejected(
+                    "roster", "Could not read this event's lists on my.raceresult.com. Try again or choose No roster."
+                ) from exc
+        elif roster_html is not None:
             try:
                 roster = LeichtathletikDeEntryListParser().parse_content(
                     roster_html.decode("utf-8-sig"), name_order=name_order
@@ -185,23 +204,53 @@ class Services:
                     "roster",
                     "Could not read the roster entries. Try the competition's other roster page or choose No roster.",
                 ) from exc
-            if not roster.athletes:
-                raise ImportRejected(
-                    "roster", "This roster has no athlete entries. Choose a populated roster or No roster."
-                )
+        if (raceresult or roster_html is not None) and not roster.athletes:
+            raise ImportRejected(
+                "roster", "This roster has no athlete entries. Choose a populated roster or No roster."
+            )
         bibs = [athlete.bib for athlete in roster.athletes if athlete.bib]
         if len(set(bibs)) != len(bibs):
             raise ImportRejected(
                 "roster", "The roster contains duplicate bib numbers. Correct the roster or choose No roster."
             )
+        self._fit_events(roster, sport)
         return roster
+
+    def _raceresult(self, url) -> RaceResultEvent:
+        return RaceResultEvent(url, lambda address: self.fetch(address, roster=True))
+
+    @staticmethod
+    def _fit_events(roster, sport):
+        """Express roster events as races for running, or as disciplines for athletics."""
+        if sport is Sport.RUNNING:
+            if not roster.races:
+                entered = {event for athlete in roster.athletes for event in athlete.entered_events}
+                roster.races = [
+                    Race(id=d.value, source_name=d.de) for d in AthleticsDiscipline if d.value in entered and d.de
+                ]
+            known = {race.id for race in roster.races}
+            for athlete in roster.athletes:
+                athlete.entered_events = [event for event in athlete.entered_events if event in known]
+        elif roster.races:
+            disciplines = {race.id: result_discipline(race.source_name) for race in roster.races}
+            for athlete in roster.athletes:
+                found = [disciplines.get(event) for event in athlete.entered_events]
+                athlete.entered_events = list(dict.fromkeys(d.value for d in found if d))
+            roster.races = []
+
+    def _event_results(self, url):
+        """Results are optional at import: they may not be published yet."""
+        try:
+            return self._raceresult(url).results()
+        except (WorkflowError, ValueError, KeyError, TypeError, AttributeError):
+            return EventResults()
 
     @staticmethod
     def _roster_digest(roster):
         return hashlib.sha256(roster.model_dump_json().encode()).hexdigest()
 
-    def preview_roster(self, roster_html, roster_url, name_order=NameOrder.AUTO):
-        roster = self._read_roster(roster_html, roster_url, name_order)
+    def preview_roster(self, roster_html, roster_url, name_order=NameOrder.AUTO, sport=Sport.ATHLETICS):
+        roster = self._read_roster(roster_html, roster_url, name_order, sport)
         if not roster.athletes:
             raise ImportRejected("roster", "Choose a roster to preview.")
         return RosterPreview(roster=roster, digest=self._roster_digest(roster))
@@ -220,6 +269,7 @@ class Services:
         name_order=NameOrder.AUTO,
         roster_digest=None,
         roster_names=(),
+        sport=Sport.ATHLETICS,
     ) -> Batch:
         limits = effective_settings(self.store, self.settings)
         if import_id:
@@ -228,7 +278,7 @@ class Services:
             except Missing:
                 pass
         roster_url = (roster_url or "").strip() or None
-        roster = self._read_roster(roster_html, roster_url, name_order)
+        roster = self._read_roster(roster_html, roster_url, name_order, sport)
         if roster_names and not roster_digest:
             raise ImportRejected("roster", "Preview roster names before correcting them.")
         if roster_digest is not None and roster_digest != self._roster_digest(roster):
@@ -343,12 +393,22 @@ class Services:
         album = Album(
             owner_id=owner_id,
             name=(name or "").strip() or "New batch",
-            sport=Sport.ATHLETICS,
+            sport=sport,
             meet_name=(meet_name or "").strip() or (roster.competition or "").strip() or None,
             roster_source=roster_url or ("uploaded roster HTML" if roster_html is not None else None),
         )
         if import_id:
             album.id = import_id
+        if sport is Sport.RUNNING:
+            album.races, roster.races = roster.races, []
+            event = self._event_results(roster_url) if is_raceresult(roster_url) else EventResults()
+            self._save_results(album, event.placings)
+            if event.country in GERMAN_COUNTRIES:
+                album.caption_language = Lang.DE
+            elif event.country and event.country not in MULTILINGUAL_COUNTRIES:
+                album.caption_language = Lang.EN
+            else:
+                album.caption_language = caption_preferences(self.store, owner_id).caption_language
         batch = Batch(album=album, roster=roster, photos=[])
         # A gallery album publishes back to its own gallery by default.
         if first := next((photo.destination for photo in photos if photo.destination), None):
@@ -439,29 +499,99 @@ class Services:
             album = batch.album
             if settings.revision != album.settings_revision:
                 raise Conflict("Album settings changed; reload the saved settings before editing")
-            meet_changed = album.meet_name != settings.meet_name
-            names_changed = album.caption_name_overrides != settings.overrides
-            if not (meet_changed or names_changed or album.name != settings.name):
-                return album
-            if meet_changed or names_changed:
-                _, account_names = caption_overrides(self.store, owner_id, session=session)
-                old_names = album_caption_overrides(album, account_names)
-                album.meet_name = settings.meet_name
-                album.caption_name_overrides = settings.overrides
-                new_names = album_caption_overrides(album, account_names)
-                for photo in batch.photos:
-                    if photo.analysis is None:
-                        continue
-                    record = photo.analysis.record
-                    before = build_description(record, name_overrides=old_names)
-                    record.meet_name = album.meet_name
-                    suggestion = build_description(record, name_overrides=new_names)
-                    if before != suggestion and self._replace_caption_suggestion(photo, suggestion):
-                        photo.changed()
+            previous = album.model_copy(deep=True)
             album.name = settings.name
+            album.meet_name = settings.meet_name
+            album.caption_name_overrides = settings.overrides
+            if settings.caption_language is not None:
+                album.caption_language = settings.caption_language
+            if settings.races is not None:
+                album.races = self._edited_races(batch, settings.races)
+            if album == previous:
+                return album
+            if album != previous.model_copy(update={"name": album.name}):
+                self._refresh_album_captions(session, batch, previous)
             album.settings_revision += 1
             self.store.save(session, batch)
             return album
+
+    @staticmethod
+    def _edited_races(batch, edits):
+        album = batch.album
+        if album.sport is not Sport.RUNNING:
+            if edits:
+                raise WorkflowError("Only running albums have their own races")
+            return []
+        saved = {race.id: race for race in album.races}
+        races = []
+        for edit in edits:
+            if edit.id is None:
+                race = Race(id=f"race-{uuid4().hex[:12]}", name=edit.name or None)
+            elif edit.id in saved:
+                source = saved.pop(edit.id).source_name
+                race = Race(id=edit.id, source_name=source, name=edit.name if edit.name != source else None)
+                race.name = race.name or None
+            else:
+                raise Conflict("The races changed; reload the album settings before editing")
+            if not race.label:
+                raise WorkflowError("Enter a name for each race")
+            races.append(race)
+        used = {event for athlete in batch.roster.athletes for event in athlete.entered_events}
+        used |= {
+            photo.analysis.record.event.discipline.value
+            for photo in batch.photos
+            if photo.analysis and photo.analysis.record.event.discipline
+        }
+        for race in saved.values():
+            if race.id in used:
+                raise WorkflowError(f"“{race.label}” is used by photos or the roster and cannot be removed")
+        return races
+
+    def _refresh_album_captions(self, session, batch, previous):
+        """Regenerate suggestions that depend on changed album details."""
+        album = batch.album
+        _, account_names = caption_overrides(self.store, batch.album.owner_id, session=session)
+        old_names = album_caption_overrides(previous, account_names)
+        new_names = album_caption_overrides(album, account_names)
+        for photo in batch.photos:
+            if photo.analysis is None:
+                continue
+            record = photo.analysis.record
+            before = build_description(record, name_overrides=old_names, album=previous)
+            record.meet_name = album.meet_name
+            suggestion = build_description(record, name_overrides=new_names, album=album)
+            if before != suggestion and self._replace_caption_suggestion(photo, suggestion):
+                photo.changed()
+
+    @staticmethod
+    def _save_results(album, placings):
+        races = {race.id for race in album.races}
+        album.results = [placing for placing in placings if placing.race in races]
+        album.results_updated_at = datetime.now(UTC) if album.results else None
+
+    def refresh_results(self, owner_id, batch_id, revision):
+        """Read the event's current results again; captions with a changed placing need approval."""
+        album = self.store.get(owner_id, batch_id).album
+        if album.sport is not Sport.RUNNING or not is_raceresult(album.roster_source):
+            raise WorkflowError("Results are available for running albums imported from my.raceresult.com")
+        try:
+            event = self._raceresult(album.roster_source).results()
+        except WorkflowError as exc:
+            raise WorkflowError("Could not open the event's results. Saved results were kept; try again.") from exc
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise WorkflowError("Could not read the event's results. Saved results were kept.") from exc
+        if not event.placings:
+            raise WorkflowError("This event has no published rankings yet. Saved results were kept.")
+        with self.store.transaction(owner_id) as session:
+            batch = self.store.load(session, owner_id, batch_id, lock=True)
+            if batch.album.settings_revision != revision:
+                raise Conflict("Album settings changed; reload the saved settings before refreshing results")
+            previous = batch.album.model_copy(deep=True)
+            self._save_results(batch.album, event.placings)
+            self._refresh_album_captions(session, batch, previous)
+            batch.album.settings_revision += 1
+            self.store.save(session, batch)
+            return batch.album
 
     def cancel_analysis(self, owner_id, batch_id, *, require_face_cleanup=True):
         with self.store.transaction(owner_id) as session:
@@ -527,7 +657,7 @@ class Services:
                 )
             )
             _, names = caption_overrides(self.store, owner_id, session=session, album=batch.album)
-            self._regenerate_subject_caption(photo, names)
+            self._regenerate_subject_caption(photo, names, batch.album)
             photo.conflicts_resolved = False
             photo.changed()
             self.store.save(session, batch)
@@ -546,7 +676,7 @@ class Services:
                 raise Conflict("Only people added manually can be removed with this action")
             photo.analysis.record.subjects.pop(subject_index)
             _, names = caption_overrides(self.store, owner_id, session=session, album=batch.album)
-            self._regenerate_subject_caption(photo, names)
+            self._regenerate_subject_caption(photo, names, batch.album)
             photo.conflicts_resolved = False
             photo.changed()
             self.store.save(session, batch)
@@ -574,7 +704,7 @@ class Services:
                 raise WorkflowError("Correct each subject only once")
             if patch.use_generated_caption and "caption" in fields:
                 raise WorkflowError("Choose either a manual caption or the generated caption")
-            if corrections or "discipline" in fields or patch.use_generated_caption:
+            if corrections or fields & {"discipline", "placing"} or patch.use_generated_caption:
                 if record is None:
                     raise Conflict("Analyze the photo before correcting subjects or discipline")
                 _, names = caption_overrides(self.store, owner_id, session=session, album=batch.album)
@@ -582,14 +712,14 @@ class Services:
                     self._edit_subject(batch, photo, correction)
                 if patch.use_generated_caption:
                     photo.caption_edited = False
+                if "placing" in fields:
+                    self._set_placing(photo, patch.placing)
                 if corrections:
-                    self._regenerate_subject_caption(photo, names)
+                    self._regenerate_subject_caption(photo, names, batch.album)
                 if "discipline" in fields:
-                    self._set_discipline(photo, patch.discipline, names)
+                    self._set_discipline(photo, patch.discipline, names, batch.album)
                 elif not corrections:
-                    photo.proposal = record.description = build_description(record, name_overrides=names)
-                    if not photo.caption_edited:
-                        photo.caption = photo.proposal
+                    self._suggest_caption(photo, names, batch.album)
             if "caption" in fields:
                 photo.caption = patch.caption
                 photo.caption_edited = True
@@ -611,7 +741,7 @@ class Services:
             if photo.analysis is None:
                 raise Conflict("Analyze the photo before generating a caption suggestion")
             _, names = caption_overrides(self.store, owner_id, session=session, album=batch.album)
-            suggestion = build_description(photo.analysis.record, name_overrides=names)
+            suggestion = build_description(photo.analysis.record, name_overrides=names, album=batch.album)
             if self._replace_caption_suggestion(photo, suggestion):
                 photo.changed()
                 self.store.save(session, batch)
@@ -685,12 +815,23 @@ class Services:
             )
 
     @staticmethod
-    def _set_discipline(photo, discipline, name_overrides=None):
+    def _set_discipline(photo, discipline, name_overrides=None, album=None):
         record = photo.analysis.record
-        if not isinstance(record.event, AthleticsEvent):
-            raise WorkflowError("This discipline editor supports athletics")
+        if isinstance(record.event, RunningEvent):
+            if discipline not in {None, NO_EVENT, *(race.id for race in (album.races if album else []))}:
+                raise WorkflowError("Choose one of this album's races")
+            value_type, discipline = str, str(discipline) if discipline is not None else None
+        elif isinstance(record.event, AthleticsEvent):
+            value_type = AthleticsDiscipline
+            try:
+                discipline = AthleticsDiscipline(discipline) if discipline is not None else None
+            except ValueError as exc:
+                raise WorkflowError("Choose a supported discipline") from exc
+            record.event.custom_kind = record.event.custom_label = None
+        else:
+            raise WorkflowError("This discipline editor supports athletics and running")
         record.event.discipline = (
-            Confident[AthleticsDiscipline](
+            Confident[value_type](
                 value=discipline,
                 confidence=1,
                 source=Source.MANUAL,
@@ -699,8 +840,19 @@ class Services:
             if discipline is not None
             else None
         )
-        record.event.custom_kind = record.event.custom_label = None
-        photo.proposal = record.description = build_description(record, name_overrides=name_overrides)
+        Services._suggest_caption(photo, name_overrides, album)
+
+    @staticmethod
+    def _set_placing(photo, placing):
+        event = photo.analysis.record.event
+        if not isinstance(event, RunningEvent):
+            raise WorkflowError("Placings are available for running albums")
+        event.placing = placing
+
+    @staticmethod
+    def _suggest_caption(photo, name_overrides, album):
+        record = photo.analysis.record
+        photo.proposal = record.description = build_description(record, name_overrides=name_overrides, album=album)
         if not photo.caption_edited:
             photo.caption = photo.proposal
 
@@ -716,7 +868,9 @@ class Services:
             if photo.analysis is None:
                 raise Conflict("Analyze all selected photos before assigning a discipline")
             after = photo.model_copy(deep=True)
-            self._set_discipline(after, request.discipline, name_overrides)
+            if request.placing != "keep":
+                self._set_placing(after, None if request.placing == "none" else RankingKind(request.placing))
+            self._set_discipline(after, request.discipline, name_overrides, batch.album)
             before = photo.analysis.record.event.discipline
             changed = after != photo
             changes.append(
@@ -821,7 +975,7 @@ class Services:
             self.sessions.finish(owner_id, batch_id)
 
     @staticmethod
-    def _assign_face_name(photo, subject_index, athlete, name_overrides=None):
+    def _assign_face_name(photo, subject_index, athlete, name_overrides=None, album=None):
         record = photo.analysis.record
         record.subjects[subject_index].athlete = Confident[Athlete](
             value=athlete.model_copy(deep=True),
@@ -830,19 +984,20 @@ class Services:
             note="Name confirmed from a matching face in this batch",
         )
         record.subjects[subject_index].identity_edited = True
-        Services._regenerate_subject_caption(photo, name_overrides)
+        Services._regenerate_subject_caption(photo, name_overrides, album)
 
     @staticmethod
-    def _regenerate_subject_caption(photo, name_overrides=None):
+    def _regenerate_subject_caption(photo, name_overrides=None, album=None):
         record = photo.analysis.record
         if record.event.discipline is not None and record.event.discipline.source is not Source.MANUAL:
+            placing = getattr(record.event, "placing", None)
             record.event = get(record.sport).new_event()
+            if placing is not None:
+                record.event.placing = placing
         record.event = get(record.sport).resolve(
             record.event, [subject for subject in record.subjects if not subject.excluded_from_caption]
         )
-        photo.proposal = record.description = build_description(record, name_overrides=name_overrides)
-        if not photo.caption_edited:
-            photo.caption = photo.proposal
+        Services._suggest_caption(photo, name_overrides, album)
 
     @staticmethod
     def _propagation_bibs(subject, roster):
@@ -934,7 +1089,7 @@ class Services:
                     state = "blocked"
                 proposed = photo.model_copy(deep=True)
                 if reason is None:
-                    self._assign_face_name(proposed, index, identity.value, name_overrides)
+                    self._assign_face_name(proposed, index, identity.value, name_overrides, batch.album)
                 candidates.append(
                     PropagationCandidate(
                         target=FaceTarget(photo_id=photo.id, revision=photo.revision, subject=index),
@@ -1011,7 +1166,7 @@ class Services:
             for target in request.targets:
                 photo = batch.photo(target.photo_id)
                 before.setdefault(photo.id, photo.model_dump(mode="json"))
-                self._assign_face_name(photo, target.subject, athlete, names)
+                self._assign_face_name(photo, target.subject, athlete, names, batch.album)
                 photo.conflicts_resolved = False
                 changed[photo.id] = photo
             for photo in changed.values():
@@ -1048,7 +1203,9 @@ class Services:
                 if previous.analysis and change.get("album_settings_revision", 0) != batch.album.settings_revision:
                     record = previous.analysis.record
                     record.meet_name = batch.album.meet_name
-                    self._replace_caption_suggestion(previous, build_description(record, name_overrides=names))
+                    self._replace_caption_suggestion(
+                        previous, build_description(record, name_overrides=names, album=batch.album)
+                    )
                 if previous.current_description != current.current_description:
                     previous.replace_existing = False
                 # Publishing state isn't part of a propagation.
@@ -1083,10 +1240,14 @@ class Services:
                 if has_manual:
                     result = AnalysisDocument(record=previous.model_copy(deep=True))
                     retained.add(photo.id)
+                elif isinstance(previous.event, RunningEvent) and isinstance(result.record.event, RunningEvent):
+                    result.record.event.placing = previous.event.placing
             photo.analysis = result
             if name_overrides is not None:
                 result.record.meet_name = batch.album.meet_name
-                result.record.description = build_description(result.record, name_overrides=name_overrides)
+                result.record.description = build_description(
+                    result.record, name_overrides=name_overrides, album=batch.album
+                )
             photo.proposal = result.record.description
             if not photo.caption_edited:
                 photo.caption = photo.proposal

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Schema } from '../../api/types';
 import { importProblem, previewRoster } from '../../api/workspace';
-import { nameOrders } from './model';
+import { isRaceresult, nameOrders } from './model';
 import RosterNamePreview from './RosterNamePreview';
 
 export default function RosterImport({
@@ -16,6 +16,8 @@ export default function RosterImport({
   onEdit: () => void;
 }) {
   const [source, setSource] = useState('file');
+  const [sport, setSport] = useState<'athletics' | 'running'>('athletics');
+  const sportChosen = useRef(false);
   const [order, setOrder] = useState<Schema['NameOrder']>('auto');
   const [url, setUrl] = useState('');
   const [preview, setPreview] = useState<Schema['RosterPreview'] | null>(null);
@@ -62,6 +64,7 @@ export default function RosterImport({
     const sequence = ++generation.current;
     const form = new FormData();
     form.set('name_order', order);
+    form.set('sport', sport);
     if (source === 'file') form.set('roster_file', file.current!.files![0]!);
     else form.set('roster_url', url);
     setLoading(true);
@@ -87,6 +90,34 @@ export default function RosterImport({
     <>
       <section>
         <h2>Competition roster</h2>
+        <label>
+          Sport
+          <select
+            name="sport"
+            value={sport}
+            disabled={busy}
+            onChange={(event) => {
+              if (
+                Object.keys(corrections).length &&
+                !window.confirm(
+                  'Changing the sport clears the name corrections in this preview. Continue?',
+                )
+              )
+                return;
+              sportChosen.current = true;
+              setSport(event.target.value as typeof sport);
+              invalidate();
+            }}
+          >
+            <option value="athletics">Track and field</option>
+            <option value="running">Running</option>
+          </select>
+          <small>
+            {sport === 'running'
+              ? 'Races come from the roster. You can rename them or add more in the album settings.'
+              : 'Uses the fixed list of track and field disciplines.'}
+          </small>
+        </label>
         <div className="source-choices">
           {Object.entries({ file: 'Upload HTML', url: 'Supported URL', none: 'No roster' }).map(
             ([value, label]) => (
@@ -135,6 +166,8 @@ export default function RosterImport({
               value={url}
               onChange={(event) => {
                 setUrl(event.target.value);
+                if (!sportChosen.current)
+                  setSport(isRaceresult(event.target.value) ? 'running' : 'athletics');
                 invalidate();
               }}
             />
@@ -143,7 +176,9 @@ export default function RosterImport({
         <small>
           {source === 'none'
             ? 'Name detected people during review, then use face propagation to assign them to matching faces.'
-            : 'Competitoroverview or Resultoverview from ergebnisse.leichtathletik.de.'}
+            : source === 'url'
+              ? 'An event on my.raceresult.com, or a Competitoroverview or Resultoverview from ergebnisse.leichtathletik.de.'
+              : 'Competitoroverview or Resultoverview from ergebnisse.leichtathletik.de. For my.raceresult.com, choose Supported URL.'}
         </small>
         {visibleError && (
           <p

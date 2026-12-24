@@ -12,6 +12,14 @@ export const saveAlbumSettings = async (batchId: string, body: Schema['AlbumSett
     }),
   );
 
+export const refreshResults = async (batchId: string, revision: number) =>
+  unwrap(
+    await api.POST('/api/batches/{batch_id}/results', {
+      params: { path: { batch_id: batchId } },
+      body: { revision },
+    }),
+  );
+
 export const getFaces = async (batchId: string) =>
   unwrap(
     await api.GET('/api/batches/{batch_id}/faces', { params: { path: { batch_id: batchId } } }),

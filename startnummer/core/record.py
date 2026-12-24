@@ -5,8 +5,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from startnummer.core.enums import Sport, Status
-from startnummer.core.models import CaptionNameOverride, Subject
+from startnummer.core.enums import Lang, Sport, Status
+from startnummer.core.models import CaptionNameOverride, Placing, Race, Subject
 from startnummer.core.sports import Event
 
 _HASH_PREFIX = "sha256:"
@@ -24,6 +24,11 @@ class Album(BaseModel):
     roster_source: str | None = None  # path/id the roster was parsed from
     settings_revision: int = 0
     caption_name_overrides: list[CaptionNameOverride] = Field(default_factory=list)
+    # Running events define their own races; other sports have fixed disciplines.
+    races: list[Race] = Field(default_factory=list)
+    results: list[Placing] = Field(default_factory=list)
+    results_updated_at: datetime | None = None
+    caption_language: Lang = Lang.DE  # wording of placings
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

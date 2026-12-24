@@ -1,14 +1,20 @@
 import type { components } from '../api/schema';
 
 type Schema = components['schemas'];
-type Discipline = Schema['DisciplineOption'];
+// Athletics disciplines, or the races of a running album.
+export type Discipline = { value: string; de: string | null; en: string | null };
 
 export const disciplineLabel = (option: Discipline) =>
   option.value === 'no_event'
     ? 'No event (explicit decision)'
     : option.value === 'other'
       ? 'Other / unspecified'
-      : `${option.de} / ${option.en}`;
+      : [option.de, option.en].filter(Boolean).join(' / ');
+
+export const raceOptions = (races: Schema['Race'][]): Discipline[] => [
+  ...races.map((race) => ({ value: race.id, de: race.name || race.source_name, en: null })),
+  { value: 'no_event', de: null, en: null },
+];
 
 export default function DisciplineSelect({
   value,
@@ -16,6 +22,7 @@ export default function DisciplineSelect({
   photos,
   roster,
   disabled = false,
+  allLabel = 'All disciplines',
   onChange,
 }: {
   value: string;
@@ -23,6 +30,7 @@ export default function DisciplineSelect({
   photos: Schema['Photo'][];
   roster: Schema['EntryList'];
   disabled?: boolean;
+  allLabel?: string;
   onChange: (value: Discipline['value'] | null) => void;
 }) {
   const entered = photos.flatMap((photo) =>
@@ -54,7 +62,7 @@ export default function DisciplineSelect({
           ))}
         </optgroup>
       )}
-      <optgroup label="All disciplines">
+      <optgroup label={allLabel}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {disciplineLabel(option)}

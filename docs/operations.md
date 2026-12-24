@@ -110,6 +110,14 @@ swap needs separate configuration if memory must never be paged to disk.
 
 5. Check that migration exited with code 0, sign in, and reopen a saved album.
 
+To import from my.raceresult.com on an installation created before this was supported, add
+the host to `STARTNUMMER_ROSTER_HOSTS` in `.env.docker` (or `.env` for a native
+installation) and restart. Otherwise the import answers **Use a supported roster URL**:
+
+```sh
+STARTNUMMER_ROSTER_HOSTS=ergebnisse.leichtathletik.de,my.raceresult.com
+```
+
 For source builds, use the [build command](docker.md#build-from-source) instead of
 `pull`. If you use a proxy override, include it on every Compose command as shown
 in the [proxy guide](reverse-proxy.md).

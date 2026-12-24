@@ -2,11 +2,14 @@ import { useState } from 'react';
 import type { SubmitEvent } from 'react';
 import type { Schema, Photo, Edit, FaceView } from '../../api/types';
 import DisciplineSelect from '../../components/DisciplineSelect';
+import type { Discipline } from '../../components/DisciplineSelect';
 import AddPerson from './AddPerson';
 import type { PersonToAdd } from './api';
 import SubjectEditor from './SubjectEditor';
 import type { SubjectDraft } from './SubjectEditor';
 import { approved, canApprove } from './model';
+import { availableKinds, photoPlacings, placingLabel, rankingLabels } from './placings';
+import type { RankingKind } from './placings';
 import { galleryNames } from './galleries';
 import type { GalleryKind } from './galleries';
 
@@ -16,6 +19,7 @@ export default function PhotoEditor({
   targetCreates,
   roster,
   disciplines,
+  album,
   subject,
   setSubject,
   faces,
@@ -36,7 +40,8 @@ export default function PhotoEditor({
   // Whether Apply adds photos the target doesn't have.
   targetCreates: boolean;
   roster: Schema['EntryList'];
-  disciplines: Schema['DisciplineOption'][];
+  disciplines: Discipline[];
+  album: Schema['Album'];
   subject: number | null;
   setSubject: (subject: number | null) => void;
   faces: FaceView;
@@ -73,6 +78,12 @@ export default function PhotoEditor({
     mark();
   };
   const discipline = record?.event.discipline?.value ?? '';
+  const running = album.sport === 'running';
+  const chosenDiscipline = 'discipline' in patch ? (patch.discipline ?? '') : discipline;
+  const savedPlacing = record?.event.sport === 'running' ? (record.event.placing ?? null) : null;
+  const placing = 'placing' in patch ? (patch.placing ?? null) : savedPlacing;
+  const placings = running ? photoPlacings(photo, chosenDiscipline, album.results ?? []) : [];
+  const rankings = availableKinds(placings);
 
   const updateSubject = (index: number, draft: SubjectDraft) => {
     setSubjectEdits((previous) => ({ ...previous, [index]: draft }));
@@ -294,9 +305,10 @@ export default function PhotoEditor({
         </section>
         {record && (
           <label>
-            Discipline
+            {running ? 'Race' : 'Discipline'}
             <DisciplineSelect
-              value={'discipline' in patch ? (patch.discipline ?? '') : discipline}
+              value={chosenDiscipline}
+              allLabel={running ? 'All races' : undefined}
               options={disciplines}
               photos={[photo]}
               roster={roster}
@@ -308,7 +320,43 @@ export default function PhotoEditor({
                 {record.event.discipline.source} · {record.event.discipline.note}
               </small>
             )}
+            {running && !album.races?.length && (
+              <small>This album has no races yet. Add them under Edit album….</small>
+            )}
           </label>
+        )}
+        {(rankings.length > 0 || placing) && (
+          <div className="placing-choice">
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={!!placing}
+                onChange={(event) =>
+                  update({ placing: event.target.checked ? (rankings[0] ?? null) : null })
+                }
+              />
+              Include placing in caption
+            </label>
+            {placing && rankings.length > 1 && (
+              <select
+                aria-label="Ranking"
+                value={placing}
+                onChange={(event) => update({ placing: event.target.value as RankingKind })}
+              >
+                {[...new Set([...rankings, placing])].map((kind) => (
+                  <option key={kind} value={kind}>
+                    {rankingLabels[kind]}
+                  </option>
+                ))}
+              </select>
+            )}
+            <small>
+              {placings
+                .filter((item) => item.placing.kind === (placing ?? rankings[0]))
+                .map(placingLabel)
+                .join(' · ') || 'Nobody in this photo has a published placing in this race.'}
+            </small>
+          </div>
         )}
         <div className="editor-actions">
           <button type="submit" disabled={busy || !dirty}>

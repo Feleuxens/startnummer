@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { components } from '../api/schema';
 import { message } from '../api/client';
 import DisciplineSelect, { disciplineLabel } from './DisciplineSelect';
+import type { Discipline } from './DisciplineSelect';
+import { rankingLabels } from '../features/review/placings';
 
 type Schema = components['schemas'];
 
@@ -9,18 +11,24 @@ export default function BulkDiscipline({
   photos,
   roster,
   disciplines,
+  album,
   onClose,
   onPreview,
   onApply,
 }: {
   photos: Schema['Photo'][];
   roster: Schema['EntryList'];
-  disciplines: Schema['DisciplineOption'][];
+  disciplines: Discipline[];
+  album: Schema['Album'];
   onClose: () => void;
   onPreview: (request: Schema['DisciplineAssignment']) => Promise<Schema['DisciplinePreview']>;
   onApply: (request: Schema['DisciplineAssignment']) => Promise<void>;
 }) {
-  const [discipline, setDiscipline] = useState<Schema['DisciplineOption']['value'] | null>(null);
+  const [discipline, setDiscipline] = useState<string | null>(null);
+  const [placing, setPlacing] = useState<Schema['DisciplineAssignment']['placing']>('keep');
+  const running = album.sport === 'running';
+  const noun = running ? 'race' : 'discipline';
+  const kinds = new Set((album.results ?? []).map((result) => result.kind));
   const [preview, setPreview] = useState<Schema['DisciplinePreview'] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +39,7 @@ export default function BulkDiscipline({
   };
   const request = () => ({
     discipline: discipline!,
+    placing,
     photos: photos.map((photo) => ({ photo_id: photo.id, revision: photo.revision })),
   });
   async function submit(apply: boolean) {
@@ -63,19 +72,22 @@ export default function BulkDiscipline({
         else onClose();
       }}
     >
-      <h2 id="discipline-title">Assign discipline to {photos.length} photos</h2>
+      <h2 id="discipline-title">
+        Assign {noun} to {photos.length} photos
+      </h2>
       <p>
-        Roster events are suggestions. You can choose any discipline. Manually edited captions are
-        kept; changed photos will need approval again.
+        Roster events are suggestions. You can choose any {noun}. Manually edited captions are kept;
+        changed photos will need approval again.
       </p>
       <label>
-        Discipline for selected photos
+        {running ? 'Race' : 'Discipline'} for selected photos
         <DisciplineSelect
           value={discipline ?? ''}
           options={disciplines}
           photos={photos}
           roster={roster}
           disabled={busy}
+          allLabel={running ? 'All races' : undefined}
           onChange={(value) => {
             setDiscipline(value);
             setPreview(null);
@@ -83,9 +95,31 @@ export default function BulkDiscipline({
           }}
         />
       </label>
-      <p>
-        Choose No event to omit the discipline intentionally. Undetermined leaves it unresolved.
-      </p>
+      {running && kinds.size > 0 && (
+        <label>
+          Placing in captions
+          <select
+            value={placing}
+            disabled={busy}
+            onChange={(event) => {
+              setPlacing(event.target.value as typeof placing);
+              setPreview(null);
+              setError('');
+            }}
+          >
+            <option value="keep">Keep each photo’s choice</option>
+            <option value="none">Leave out</option>
+            {Object.entries(rankingLabels)
+              .filter(([kind]) => kinds.has(kind as keyof typeof rankingLabels))
+              .map(([kind, label]) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      <p>Choose No event to omit the {noun} intentionally. Undetermined leaves it unresolved.</p>
       {error && (
         <p className="error-text" role="alert">
           {error}
@@ -98,7 +132,7 @@ export default function BulkDiscipline({
               <h3>{photo.display_name}</h3>
               <p>
                 {label(photo.before_discipline)} → {label(preview.discipline)}
-                {photo.manual_discipline && photo.changed && ' · replaces a manual discipline'}
+                {photo.manual_discipline && photo.changed && ' · replaces a manual choice'}
               </p>
               {!photo.changed && <p>Already assigned. No change.</p>}
               {photo.caption_preserved ? (

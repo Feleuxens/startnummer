@@ -46,7 +46,7 @@ class Settings:
     owner_id: UUID
     username: str = "photographer"
     worker_url: str = "http://127.0.0.1:8766"
-    roster_hosts: tuple[str, ...] = ("ergebnisse.leichtathletik.de",)
+    roster_hosts: tuple[str, ...] = ("ergebnisse.leichtathletik.de", "my.raceresult.com")
     chevereto_url: str | None = None
     chevereto_dsn: str | None = None
     chevereto_api_key: str | None = None
@@ -77,7 +77,9 @@ class Settings:
             owner_id=uuid5(NAMESPACE_URL, "startnummer:" + username),
             username=username,
             worker_url=os.environ.get("STARTNUMMER_WORKER_URL", "http://127.0.0.1:8766"),
-            roster_hosts=tuple(os.environ.get("STARTNUMMER_ROSTER_HOSTS", "ergebnisse.leichtathletik.de").split(",")),
+            roster_hosts=tuple(
+                os.environ.get("STARTNUMMER_ROSTER_HOSTS", "ergebnisse.leichtathletik.de,my.raceresult.com").split(",")
+            ),
             chevereto_url=os.environ.get("STARTNUMMER_CHEVERETO_URL"),
             chevereto_dsn=os.environ.get("STARTNUMMER_CHEVERETO_DSN"),
             chevereto_api_key=os.environ.get("STARTNUMMER_CHEVERETO_API_KEY") or None,

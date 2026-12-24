@@ -182,13 +182,16 @@ def validate_archive(archive):
                 raise WorkflowError("Backup records have invalid columns or ownership")
     for row in tables["sn_settings"]:
         document = row["document"]
-        if set(document) - (RUNTIME_FIELDS | {"caption_name_overrides"}):
+        if set(document) - (RUNTIME_FIELDS | {"caption_name_overrides", "caption_language"}):
             raise WorkflowError("Backup contains unsupported administrator settings")
         try:
             runtime = {key: value for key, value in document.items() if key in RUNTIME_FIELDS}
             if runtime:
                 RuntimeSettings(**runtime)
-            CaptionNames(overrides=document.get("caption_name_overrides", []))
+            CaptionNames(
+                overrides=document.get("caption_name_overrides", []),
+                caption_language=document.get("caption_language"),
+            )
         except ValueError as exc:
             raise WorkflowError("Backup contains invalid caption or administrator settings") from exc
     for photo in tables["sn_photos"]:

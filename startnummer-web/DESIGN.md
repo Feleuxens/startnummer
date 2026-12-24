@@ -59,6 +59,11 @@ the selection. Preview caption changes, identify replaced manual disciplines,
 and retain manually edited captions. Roster suggestions must leave the full
 discipline list available. Keep undetermined discipline distinct from **No event**.
 
+Running albums offer their own races in place of the discipline list and label the
+field **Race**. Show the placing option only when a named person has one, beside the
+published rank and category, and leave it off by default. Imported races show
+their published name next to the editable one.
+
 Subject drafts belong to each person, so selecting another face or subject never
 discards them. One save applies all corrections atomically. Each subject has a
 reversible Exclude/Include control for caption inclusion; keep its evidence and

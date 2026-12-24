@@ -657,6 +657,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/batches/{batch_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Results */
+        post: operations["refresh_results_api_batches__batch_id__results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batches/{batch_id}/photos/{photo_id}/caption-suggestion": {
         parameters: {
             query?: never;
@@ -1165,6 +1182,14 @@ export interface components {
             settings_revision: number;
             /** Caption Name Overrides */
             caption_name_overrides: components["schemas"]["CaptionNameOverride"][];
+            /** Races */
+            races: components["schemas"]["Race"][];
+            /** Results */
+            results: components["schemas"]["Placing"][];
+            /** Results Updated At */
+            results_updated_at: string | null;
+            /** @default de */
+            caption_language: components["schemas"]["Lang"];
             /**
              * Created At
              * Format: date-time
@@ -1177,10 +1202,13 @@ export interface components {
             revision: number;
             /** Overrides */
             overrides?: components["schemas"]["CaptionNameOverride"][];
+            caption_language?: components["schemas"]["Lang"] | null;
             /** Name */
             name: string;
             /** Meet Name */
             meet_name?: string | null;
+            /** Races */
+            races?: components["schemas"]["RaceEdit"][] | null;
         };
         /** AnalysisDocument */
         AnalysisDocument: {
@@ -1218,7 +1246,7 @@ export interface components {
             /** Failure Reason */
             failure_reason: string | null;
             /** Event */
-            event: components["schemas"]["AthleticsEvent"] | components["schemas"]["HandballEvent"];
+            event: components["schemas"]["AthleticsEvent"] | components["schemas"]["HandballEvent"] | components["schemas"]["RunningEvent"];
             /** Subjects */
             subjects: components["schemas"]["Subject"][];
             /** Description */
@@ -1390,6 +1418,12 @@ export interface components {
             roster_digest?: string | null;
             /** Roster Names */
             roster_names?: string | null;
+            /**
+             * Sport
+             * @default athletics
+             * @enum {string}
+             */
+            sport: "athletics" | "running";
         };
         /** Body_preview_roster_api_roster_preview_post */
         Body_preview_roster_api_roster_preview_post: {
@@ -1399,6 +1433,12 @@ export interface components {
             roster_file?: string | null;
             /** @default auto */
             name_order: components["schemas"]["NameOrder"];
+            /**
+             * Sport
+             * @default athletics
+             * @enum {string}
+             */
+            sport: "athletics" | "running";
         };
         /** CaptionNameOverride */
         CaptionNameOverride: {
@@ -1416,6 +1456,7 @@ export interface components {
             revision: number;
             /** Overrides */
             overrides?: components["schemas"]["CaptionNameOverride"][];
+            caption_language?: components["schemas"]["Lang"] | null;
         };
         /** ChangePreview */
         ChangePreview: {
@@ -1551,7 +1592,13 @@ export interface components {
         DisciplineAssignment: {
             /** Photos */
             photos: components["schemas"]["Selection"][];
-            discipline: components["schemas"]["AthleticsDiscipline"];
+            /** Discipline */
+            discipline: components["schemas"]["AthleticsDiscipline"] | string;
+            /**
+             * Placing
+             * @default keep
+             */
+            placing: ("keep" | "none") | components["schemas"]["RankingKind"];
             /** Caption Names Revision */
             caption_names_revision?: number | null;
             /** Album Settings Revision */
@@ -1568,7 +1615,8 @@ export interface components {
             revision: number;
             /** Display Name */
             display_name: string;
-            before_discipline: components["schemas"]["AthleticsDiscipline"] | null;
+            /** Before Discipline */
+            before_discipline: components["schemas"]["AthleticsDiscipline"] | string | null;
             /** Manual Discipline */
             manual_discipline: boolean;
             /** Before Caption */
@@ -1594,7 +1642,8 @@ export interface components {
             caption_names_revision?: number | null;
             /** Album Settings Revision */
             album_settings_revision?: number | null;
-            discipline: components["schemas"]["AthleticsDiscipline"];
+            /** Discipline */
+            discipline: components["schemas"]["AthleticsDiscipline"] | string;
             /** Photos */
             photos: components["schemas"]["DisciplineChange"][];
         };
@@ -1616,7 +1665,9 @@ export interface components {
             athlete_name?: string | null;
             /** Club */
             club?: string | null;
-            discipline?: components["schemas"]["AthleticsDiscipline"] | null;
+            /** Discipline */
+            discipline?: components["schemas"]["AthleticsDiscipline"] | string | null;
+            placing?: components["schemas"]["RankingKind"] | null;
             /**
              * Replace Existing
              * @default false
@@ -1647,6 +1698,8 @@ export interface components {
             name_order: components["schemas"]["NameOrder"];
             /** Name Parsing */
             name_parsing?: components["schemas"]["RosterName"][];
+            /** Races */
+            races?: components["schemas"]["Race"][];
         };
         /** FaceBox */
         FaceBox: {
@@ -1939,6 +1992,11 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "failed" | "done" | "cancelled";
+        /**
+         * Lang
+         * @enum {string}
+         */
+        Lang: "en" | "de";
         /** LeafshutterConnection */
         LeafshutterConnection: {
             /**
@@ -2207,6 +2265,24 @@ export interface components {
             /** Current Description */
             current_description?: string | null;
         };
+        /**
+         * Placing
+         * @description A published rank. Results stay separate from the roster, linked by bib.
+         */
+        Placing: {
+            /** Bib */
+            bib: string;
+            /** Race */
+            race: string;
+            kind: components["schemas"]["RankingKind"];
+            /** Rank */
+            rank: number;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+        };
         /** PropagationApply */
         PropagationApply: {
             source: components["schemas"]["FaceTarget"];
@@ -2362,6 +2438,36 @@ export interface components {
             /** Album Title */
             album_title?: string | null;
         };
+        /**
+         * Race
+         * @description One race of a running event. Photos and roster entries refer to its ID.
+         */
+        Race: {
+            /** Id */
+            id: string;
+            /**
+             * Source Name
+             * @default
+             */
+            source_name: string;
+            /** Name */
+            name: string | null;
+        };
+        /** RaceEdit */
+        RaceEdit: {
+            /** Id */
+            id?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /**
+         * RankingKind
+         * @enum {string}
+         */
+        RankingKind: "gender" | "overall" | "age_group";
         /** Registration */
         Registration: {
             /** Username */
@@ -2402,6 +2508,16 @@ export interface components {
             roster: components["schemas"]["EntryList"];
             /** Digest */
             digest: string;
+        };
+        /** RunningEvent */
+        RunningEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            sport: "running";
+            discipline?: components["schemas"]["Confident_str_"] | null;
+            placing?: components["schemas"]["RankingKind"] | null;
         };
         /** RuntimeSettings */
         RuntimeSettings: {
@@ -2548,7 +2664,7 @@ export interface components {
          * Sport
          * @enum {string}
          */
-        Sport: "athletics" | "handball";
+        Sport: "athletics" | "handball" | "running";
         /**
          * Status
          * @enum {string}
@@ -4028,6 +4144,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AlbumSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_results_api_batches__batch_id__results_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revision"];
             };
         };
         responses: {

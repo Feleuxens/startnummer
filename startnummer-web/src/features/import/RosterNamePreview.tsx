@@ -37,6 +37,9 @@ export default function RosterNamePreview({
         {people.filter(({ index }) => uncertain(index) && !(index in corrections)).length} names to
         check
       </p>
+      {!!roster.races?.length && (
+        <p>Races: {roster.races.map((race) => race.source_name).join(' · ')}</p>
+      )}
       <p className="muted">
         {roster.name_order === 'auto'
           ? 'Auto detects each name separately. Ambiguous names assume surname first.'

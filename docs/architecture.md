@@ -41,6 +41,18 @@ Manual roster assignment uses a saved roster index, including entries without
 bibs. Legacy bib-based correction requests remain supported. Existing roster
 documents load without name-parsing metadata and are not reparsed on reopening.
 
+my.raceresult.com events are read through the public, undocumented JSON lists behind
+the event page. `adapters/entrylist/raceresult.py` locates columns by expression and
+label because every organizer arranges them differently. All its requests go through
+the service's roster download, which enforces the host allowlist and size limit.
+
+A running album stores its races, and photos and roster entries refer to them by ID.
+Renaming a race therefore changes captions without touching assignments. Published
+placings are saved on the album and linked by bib and race, separate from the roster,
+so refreshing them cannot change identities or the preview digest. A photo stores only
+which ranking to include. Settings changes and refreshed results share the album
+settings revision and revoke approval only where a suggestion changes.
+
 Imports without a roster save an empty entry list. The worker passes no roster
 to inference, preserving OCR evidence and face grouping without roster matching.
 Manual naming and confirmed face propagation use the same review flow.

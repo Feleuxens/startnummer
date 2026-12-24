@@ -8,6 +8,7 @@ import type { Schema, Photo, BatchView, Preview } from '../../api/types';
 import * as reviewApi from './api';
 import FacePropagation from '../../components/FacePropagation';
 import BulkDiscipline from '../../components/BulkDiscipline';
+import { raceOptions } from '../../components/DisciplineSelect';
 import PhotoEditor from './PhotoEditor';
 import AlbumSettingsDialog from './AlbumSettingsDialog';
 import ApprovalDialog from './ApprovalDialog';
@@ -86,6 +87,8 @@ export default function BatchReview({
   } | null>(null);
   const [mobileDetail, setMobileDetail] = useState(false);
   const batchId = view.batch.album.id;
+  const isRunning = view.batch.album.sport === 'running';
+  const options = isRunning ? raceOptions(view.batch.album.races ?? []) : disciplines;
 
   useEffect(() => {
     onStatus({ name: view.batch.album.name, running });
@@ -333,7 +336,8 @@ export default function BatchReview({
                     view.batch.target ? createsIn(galleries, view.batch.target.gallery) : false
                   }
                   roster={view.batch.roster}
-                  disciplines={disciplines}
+                  disciplines={options}
+                  album={view.batch.album}
                   subject={subject}
                   setSubject={setSubject}
                   faces={faces}
@@ -450,7 +454,8 @@ export default function BatchReview({
             <BulkDiscipline
               photos={disciplinePhotos}
               roster={view.batch.roster}
-              disciplines={disciplines}
+              disciplines={options}
+              album={view.batch.album}
               onClose={() => setDisciplinePhotos(null)}
               onPreview={(request) => reviewApi.previewDiscipline(batchId, request)}
               onApply={async (request) => {
@@ -465,7 +470,7 @@ export default function BatchReview({
                   ),
                 ).length;
                 setNotice(
-                  `Discipline assigned to ${changed} photos. Review changed captions before approving.`,
+                  `${isRunning ? 'Race' : 'Discipline'} assigned to ${changed} photos. Review changed captions before approving.`,
                 );
               }}
             />

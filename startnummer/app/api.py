@@ -1,6 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
@@ -61,7 +61,7 @@ from startnummer.app.services import ImportRejected, InputPhoto, Services, impor
 from startnummer.app.settings import Settings
 from startnummer.app.uploads import ROSTER_FILE_LIMIT, ROSTER_PREVIEW_PATH, upload_router
 from startnummer.core.batch import Batch, Conflict, Job, Missing, Photo, Publication, WorkflowError, WriteResult
-from startnummer.core.enums import NameOrder
+from startnummer.core.enums import NameOrder, Sport
 from startnummer.core.errors import BlobNotFound
 from startnummer.core.record import Album
 from startnummer.core.sports.athletics import AthleticsDiscipline
@@ -189,9 +189,12 @@ def create_app(
         revision = store.save_settings(
             owner,
             body.revision,
-            {"caption_name_overrides": [rule.model_dump() for rule in body.overrides]},
+            {
+                "caption_name_overrides": [rule.model_dump() for rule in body.overrides],
+                **({"caption_language": body.caption_language.value} if body.caption_language else {}),
+            },
         )
-        return body.model_copy(update={"revision": revision})
+        return caption_preferences(store, owner).model_copy(update={"revision": revision})
 
     @app.put("/api/admin/settings", response_model=RuntimeSettings)
     def update_settings(body: RuntimeSettings, user: Admin):
@@ -240,6 +243,7 @@ def create_app(
             "name_order",
             "roster_digest",
             "roster_names",
+            "sport",
         }
         if set(form) - allowed:
             raise WorkflowError("Unknown import field; ownership comes from authentication")
@@ -266,8 +270,9 @@ def create_app(
         roster_url: Annotated[str | None, Form()] = None,
         roster_file: Annotated[UploadFile | None, File()] = None,
         name_order: Annotated[NameOrder, Form()] = NameOrder.AUTO,
+        sport: Annotated[Literal["athletics", "running"], Form()] = "athletics",
     ):
-        return service.preview_roster(roster_bytes(roster_file), roster_url, name_order)
+        return service.preview_roster(roster_bytes(roster_file), roster_url, name_order, Sport(sport))
 
     @uploads.post(
         "/api/batches",
@@ -289,6 +294,7 @@ def create_app(
         name_order: Annotated[NameOrder, Form()] = NameOrder.AUTO,
         roster_digest: Annotated[str | None, Form()] = None,
         roster_names: Annotated[str | None, Form()] = None,
+        sport: Annotated[Literal["athletics", "running"], Form()] = "athletics",
     ):
         limits = effective_settings(store, service.settings)
         inputs = []
@@ -335,6 +341,7 @@ def create_app(
             name_order=name_order,
             roster_digest=roster_digest,
             roster_names=corrections,
+            sport=Sport(sport),
         )
 
     app.include_router(uploads)
@@ -355,6 +362,10 @@ def create_app(
     @app.put("/api/batches/{batch_id}/settings", response_model=Album)
     def edit_album_settings(batch_id: UUID, body: AlbumSettings, owner: Owner, service: Service):
         return service.edit_album_settings(owner, batch_id, body)
+
+    @app.post("/api/batches/{batch_id}/results", response_model=Album)
+    def refresh_results(batch_id: UUID, body: Revision, owner: Owner, service: Service):
+        return service.refresh_results(owner, batch_id, body.revision)
 
     @app.post("/api/batches/{batch_id}/photos/{photo_id}/caption-suggestion", response_model=Photo)
     def refresh_caption_suggestion(batch_id: UUID, photo_id: UUID, body: Revision, owner: Owner, service: Service):

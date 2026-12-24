@@ -18,6 +18,7 @@ export default function CaptionNames({
 }) {
   const [saved, setSaved] = useState<Schema['CaptionNames'] | null>(null);
   const [rows, setRows] = useState<CaptionNameRow[]>([]);
+  const [language, setLanguage] = useState<Schema['Lang']>('de');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,6 +41,7 @@ export default function CaptionNames({
       if (!alive.current || sequence !== generation.current) return;
       setSaved(result);
       setRows(captionNameRows(result.overrides));
+      setLanguage(result.caption_language ?? 'de');
       mark(false);
     } catch (failure) {
       if (alive.current && sequence === generation.current) setError(message(failure));
@@ -92,6 +94,7 @@ export default function CaptionNames({
                   body: {
                     revision: saved.revision,
                     overrides: captionNameOverrides(rows),
+                    caption_language: language,
                   },
                 }),
               );
@@ -116,6 +119,23 @@ export default function CaptionNames({
                 mark(true);
               }}
             />
+            <label>
+              Placing language for running albums
+              <select
+                value={language}
+                onChange={(event) => {
+                  setLanguage(event.target.value as Schema['Lang']);
+                  mark(true);
+                }}
+              >
+                <option value="de">German</option>
+                <option value="en">English</option>
+              </select>
+              <small>
+                Used for new albums when the event’s country doesn’t settle the language. Each album
+                can change it.
+              </small>
+            </label>
             <div className="actions">
               <button
                 type="button"
