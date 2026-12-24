@@ -6,6 +6,7 @@ export default defineConfig({
   projects: [
     { name: 'accounts', testMatch: 'accounts.spec.ts', use: { baseURL: 'http://127.0.0.1:8101' } },
     { name: 'workflow', testMatch: 'workflow.spec.ts' },
+    { name: 'models', testMatch: 'models.spec.ts' },
     {
       name: 'integrations',
       testMatch: 'integrations.spec.ts',

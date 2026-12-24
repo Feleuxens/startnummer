@@ -54,6 +54,7 @@ def migrated(tmp_path):
 def test_migrations_match_the_complete_schema(migrated):
     revisions = list(ScriptDirectory.from_config(configuration()).walk_revisions())
     assert [(revision.revision, revision.down_revision) for revision in revisions] == [
+        ("6", "5"),
         ("5", "4"),
         ("4", "3"),
         ("3", "2"),
@@ -62,7 +63,7 @@ def test_migrations_match_the_complete_schema(migrated):
     ]
     with migrated.connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "5"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "6"
     with Session(migrated) as db:
         instance = db.get(InstanceRow, 1)
         assert instance.admin_owner_id is None and not instance.registration_enabled and instance.revision == 0
@@ -122,4 +123,4 @@ def test_initial_revision_can_be_downgraded_and_reapplied(migrated):
     migrate(migrated)
     with migrated.connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "5"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "6"

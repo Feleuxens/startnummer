@@ -18,7 +18,10 @@ from startnummer.adapters.db.schema import Base
 from startnummer.adapters.db.store import Store
 from startnummer.adapters.face.sessions import FaceSessions
 from startnummer.adapters.leafshutter import Leafshutter
+from startnummer.adapters.runtime import Backend
+from startnummer.app import worker as worker_module
 from startnummer.app.api import create_app
+from startnummer.app.model_test_worker import ModelTestRunner
 from startnummer.app.services import InputPhoto
 from startnummer.app.settings import Settings
 from startnummer.app.worker import Worker, session_server
@@ -28,6 +31,7 @@ from startnummer.core.models import Confident, Subject
 from startnummer.core.record import AnalysisRecord
 from startnummer.core.sports.athletics import AthleticsDiscipline, AthleticsEvent
 from tests.handball_fixture import GUEST, HOME, report
+from tests.model_test_fixture import factory
 from tests.raceresult_fixture import FakeEvent
 from tests.test_entrylist_parser import results_html
 from tests.test_leafshutter import UploadingLeafshutter
@@ -58,8 +62,11 @@ def create_fixture():
         integration_key=Fernet.generate_key().decode() if administration else None,
         roster_hosts=("roster.test", "my.raceresult.com", "spo.handball4all.de"),
     )
-    worker = Worker(store, blobs, sessions, Detector(), Ocr(), Faces())
-    private_server = session_server(sessions, settings.worker_secret, 0, state=lambda: worker.state)
+    model_tests = ModelTestRunner(store, blobs, factory=factory)
+    worker = Worker(store, blobs, sessions, Detector(), Ocr(), Faces(), tests=model_tests)
+    # The browser tests install no model runtime.
+    worker_module.available_backends = lambda: [Backend.CPU, Backend.APPLE]
+    private_server = session_server(sessions, settings.worker_secret, 0, state=lambda: worker.state, tests=model_tests)
     settings = replace(settings, worker_url=f"http://127.0.0.1:{private_server.server_port}")
     gallery = FakeGallery()
     # Accepts any API key, like a Chevereto that knows it.
@@ -169,6 +176,7 @@ def create_fixture():
         yield
         stopped.set()
         thread.join(timeout=5)
+        model_tests.shut()
         private_server.shutdown()
         private_server.server_close()
         private_thread.join(timeout=5)

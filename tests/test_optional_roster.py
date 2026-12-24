@@ -36,10 +36,10 @@ def test_import_analyze_name_propagate_and_finish_without_roster(environment, ga
     assert all(bool(photo.destination) is gallery for photo in batch.photos)
     analyzer = InlineAnalyzer(Detector(), Ocr() if with_bibs else NoBibOcr(), Faces())
 
-    def analyze(album, paths, *, entry_list, on_progress):
+    def analyze(album, paths, *, entry_list, on_progress, setup):
         # An empty saved roster must not suppress reads as an unmatched supplied roster would.
         assert entry_list is None
-        return analyzer(album, paths, entry_list=entry_list, on_progress=on_progress)
+        return analyzer(album, paths, entry_list=entry_list, on_progress=on_progress, setup=setup)
 
     service.analyze(owner, batch_id)
     assert Worker(service.store, service.blobs, service.sessions, analyzer=analyze).run_once()

@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+const headers = { 'X-Requested-With': 'Startnummer' };
+
+async function signIn(page: Page) {
+  await page.goto('/');
+  await page.getByLabel('Username', { exact: true }).fill('photographer');
+  await page.getByLabel('Password', { exact: true }).fill('browser-test-only');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Saved albums', exact: true })).toBeVisible();
+}
+
+test('compare models on an approved album, tune thresholds, and use them as default', async ({
+  page,
+}) => {
+  await signIn(page);
+  // Approved photos of Alex Example; the fake models see bib 12 in every photo.
+  const created = await page.request.post('/fixture/photo-order', { headers });
+  const album = (await created.json()).album;
+  await page.getByRole('button', { name: 'Model tests', exact: true }).click();
+  const form = page.getByRole('form', { name: 'New model test' });
+  await form.getByLabel('Album').selectOption(album.id);
+  await form.getByLabel('RTMO-s').check();
+  await form.getByLabel('PP-OCRv6 medium').check();
+  await form.getByLabel('Apple (CoreML)').uncheck();
+  await expect(form.getByRole('button', { name: 'Start test', exact: true })).toBeDisabled();
+  await form.getByLabel('CPU', { exact: true }).check();
+  await expect(form).toContainText('4 combinations from 5 model runs');
+  await form.getByLabel(/^Keep open afterwards/).fill('20');
+  await page.screenshot({ path: 'test-results/models-form.png', fullPage: true });
+  await form.getByRole('button', { name: 'Start test', exact: true }).click();
+
+  const table = page.getByRole('table', { name: 'Compared with 4 approved photos' });
+  await expect(table).toBeVisible({ timeout: 30_000 });
+  const first = table.getByRole('row', { name: /YOLO11n pose .* PP-OCRv6 small/ });
+  await expect(first.getByRole('cell').nth(1)).toHaveText('0');
+  await expect(first.getByRole('cell').nth(3)).toHaveText('4');
+  await expect(page.getByText('Up to date.')).toBeVisible({ timeout: 15_000 });
+
+  const confidence = page.getByLabel('Number confidence for naming', { exact: true });
+  await confidence.fill('0.6');
+  await expect(first.getByRole('cell').nth(1)).toHaveText('4 (+4)');
+  await expect(first.getByRole('cell').nth(3)).toHaveText('0 (−4)');
+  await page.getByLabel(/^Show/).selectOption('changed');
+  const photos = page.getByRole('region', { name: 'Photos', exact: true });
+  await expect(photos).toContainText('4 photos');
+  await expect(photos.getByRole('listitem').first()).toContainText('Alex Example (12)');
+  await expect(photos.getByRole('listitem').first()).toContainText('Nobody named');
+  await page.screenshot({ path: 'test-results/models-open.png', fullPage: true });
+  await page.getByRole('button', { name: 'Keep these counts', exact: true }).click();
+  await expect(page.getByText('These counts stay after the test closes.')).toBeVisible();
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Use as default', exact: true }).click();
+  await expect(page.getByText('Saved as the default for new analyses.')).toBeVisible();
+  const saved = await (await page.request.get('/api/admin/analysis')).json();
+  expect(saved.setup.thresholds.number_confidence).toBe(0.6);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/models-mobile.png', fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Close test', exact: true }).click();
+  const finished = page.getByRole('region', { name: 'Finished tests', exact: true });
+  await finished.locator('summary').click();
+  await expect(
+    finished.getByRole('table', { name: 'Number confidence for naming 0.6' }),
+  ).toContainText('YOLO11n pose');
+  await expect(finished).not.toContainText('Alex Example');
+  // The album itself is unchanged.
+  const batch = (await (await page.request.get(`/api/batches/${album.id}`)).json()).batch;
+  expect(batch.photos.map((photo: { caption: string }) => photo.caption)).toContain(
+    'Caption for photo 1',
+  );
+  page.once('dialog', (dialog) => dialog.accept());
+  await finished.getByRole('button', { name: 'Delete results', exact: true }).click();
+  await expect(finished).toBeHidden();
+});
+
+test('models keep their own thresholds and show their license', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'Administration', exact: true }).click();
+  const section = page.getByRole('region', { name: 'Models and thresholds', exact: true });
+  const similarity = section.getByLabel('Face match similarity', { exact: true });
+  await similarity.fill('0.5');
+  await expect(section).toContainText('Non-commercial research only');
+  await section.getByLabel('Recognizing faces').selectOption('yunet-sface');
+  await expect(similarity).toHaveValue('0.36');
+  await expect(section).toContainText('License: MIT + Apache-2.0');
+  await section.screenshot({ path: 'test-results/models-settings.png' });
+  await section.getByRole('button', { name: 'Save models and thresholds', exact: true }).click();
+  await expect(section.getByRole('status')).toContainText('Models and thresholds saved.');
+  await page.reload();
+  await page.getByRole('button', { name: 'Administration', exact: true }).click();
+  await expect(section.getByLabel('Recognizing faces')).toHaveValue('yunet-sface');
+  await section.getByLabel('Recognizing faces').selectOption('buffalo_l');
+  await expect(similarity).toHaveValue('0.5');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: 'Model tests', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Administration', exact: true })).toBeVisible();
+});

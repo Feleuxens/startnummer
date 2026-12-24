@@ -123,13 +123,17 @@ def test_model_factory_passes_device_policy_to_each_adapter(monkeypatch, tmp_pat
         SimpleNamespace(
             RapidOcrReader=lambda **kw: kw,
             EngineType=SimpleNamespace(OPENVINO="openvino"),
+            ModelType=SimpleNamespace(SMALL="small", MEDIUM="medium"),
         ),
     )
-    detector, ocr, faces = load_models(0, True, backend=backend)
+    detector, ocr, faces, used = load_models(0, True, backend=backend)
+    assert used is backend
+    assert (detector["min_confidence"], faces["min_confidence"], ocr["text_score"]) == (0.25, 0.7, 0.5)
+    assert (faces["det_size"], faces["min_face_height"], ocr["max_side"]) == ((960, 960), 80, 2500)
     assert detector["device"] == ("cuda" if backend is Backend.CUDA else "cpu")
     assert detector["require_coreml_ne"] == (backend is Backend.APPLE)
     assert faces["providers"] == ["expected-provider"]
-    assert bool(faces["session_factory"]) == (backend is Backend.OPENVINO)
+    assert bool(faces["session_factory"]) == (backend in (Backend.OPENVINO, Backend.APPLE))
     parameters = ocr["params"]
     if backend is Backend.OPENVINO:
         assert all(parameters[f"{stage}.engine_type"] == "openvino" for stage in ("Det", "Cls", "Rec"))
