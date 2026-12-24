@@ -212,7 +212,10 @@ def test_scores_count_only_approved_photos_and_skip_excluded_people(record):
     missing = Athlete(name="Not Found", bib="78")
     compared = photo_outcome(record, Reference([alex, missing], [sam]), 0.8)
     assert (compared.correct, compared.wrong, compared.missed) == (1, 1, 1)
+    assert [person.name for person in compared.missed_people] == [missing.name]
+    assert [person.verdict for person in compared.people].count("wrong") == compared.wrong
     alone = photo_outcome(record, None, 0.8)
+    assert not alone.missed_people and all(person.verdict is None for person in alone.people)
     assert alone.correct is None and len(alone.people) == 3
     total = score([compared, alone])
     assert (total.photos, total.reference_photos, total.correct, total.wrong, total.missed) == (2, 1, 1, 1, 1)

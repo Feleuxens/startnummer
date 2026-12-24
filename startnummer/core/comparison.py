@@ -1,7 +1,7 @@
 """Score an analysis against the photos the photographer already approved."""
 
 from collections.abc import Sequence
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,6 +25,8 @@ class NamedPerson(BaseModel):
     name: str
     bib: str | None = None
     club: str | None = None
+    # None without an approved caption, and for people left out of it on purpose.
+    verdict: Literal["correct", "wrong"] | None = None
 
 
 class PhotoOutcome(BaseModel):
@@ -40,6 +42,7 @@ class PhotoOutcome(BaseModel):
     correct: int | None = None
     wrong: int | None = None
     missed: int | None = None
+    missed_people: list[NamedPerson] = Field(default_factory=list)
 
 
 class Score(BaseModel):
@@ -65,11 +68,15 @@ def reference_for(photo: Photo, roster: EntryList) -> Reference | None:
     return Reference(listed, [a for a in others if not any(a.same_person(b) for b in listed)])
 
 
+def _named(athlete: Athlete) -> NamedPerson:
+    return NamedPerson(name=athlete.name, bib=athlete.bib, club=athlete.club)
+
+
 def photo_outcome(record: AnalysisRecord, reference: Reference | None, min_number_confidence: float) -> PhotoOutcome:
     people = named_athletes(record.subjects)
     failed = record.status is Status.FAILED
     outcome = PhotoOutcome(
-        people=[NamedPerson(name=a.name, bib=a.bib, club=a.club) for a in people],
+        people=[_named(a) for a in people],
         numbers=sorted(
             {
                 bib.value
@@ -83,11 +90,16 @@ def photo_outcome(record: AnalysisRecord, reference: Reference | None, min_numbe
         failed=failed,
     )
     if reference is not None:
-        found = [a for a in reference.expected if any(a.same_person(b) for b in people)]
-        known = [*reference.expected, *reference.ignored]
-        outcome.correct = len(found)
-        outcome.missed = len(reference.expected) - len(found)
-        outcome.wrong = sum(not any(a.same_person(b) for b in known) for a in people)
+        missing = [a for a in reference.expected if not any(a.same_person(b) for b in people)]
+        for person, athlete in zip(outcome.people, people, strict=True):
+            if any(athlete.same_person(b) for b in reference.expected):
+                person.verdict = "correct"
+            elif not any(athlete.same_person(b) for b in reference.ignored):
+                person.verdict = "wrong"
+        outcome.missed_people = [_named(a) for a in missing]
+        outcome.missed = len(missing)
+        outcome.correct = len(reference.expected) - len(missing)
+        outcome.wrong = sum(person.verdict == "wrong" for person in outcome.people)
     return outcome
 
 

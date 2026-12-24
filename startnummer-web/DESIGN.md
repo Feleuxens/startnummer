@@ -39,7 +39,8 @@ has the photo.
 ## Model tests
 
 Show counts before details: the comparison table first, then thresholds, then photos.
-Mark a change against the starting thresholds with its sign as well as its color.
+Open a photo large with the approved caption and every compared result beside it;
+previous/next follow the current filter. Mark a change against the starting thresholds with its sign as well as its color.
 Name what stays and what is deleted when a test closes. Saving a setup as the default
 is a separate, confirmed step.
 

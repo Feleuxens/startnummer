@@ -5366,6 +5366,13 @@
             ],
             "title": "Missed"
           },
+          "missed_people": {
+            "items": {
+              "$ref": "#/components/schemas/NamedPerson"
+            },
+            "type": "array",
+            "title": "Missed People"
+          },
           "photo_id": {
             "type": "string",
             "format": "uuid",
@@ -5381,6 +5388,7 @@
           "correct",
           "wrong",
           "missed",
+          "missed_people",
           "photo_id"
         ],
         "title": "EvaluatedPhoto"
@@ -6593,13 +6601,29 @@
               }
             ],
             "title": "Club"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "correct",
+                  "wrong"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
           }
         },
         "type": "object",
         "required": [
           "name",
           "bib",
-          "club"
+          "club",
+          "verdict"
         ],
         "title": "NamedPerson"
       },

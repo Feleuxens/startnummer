@@ -1947,6 +1947,8 @@ export interface components {
             wrong: number | null;
             /** Missed */
             missed: number | null;
+            /** Missed People */
+            missed_people: components["schemas"]["NamedPerson"][];
             /**
              * Photo Id
              * Format: uuid
@@ -2498,6 +2500,8 @@ export interface components {
             bib: string | null;
             /** Club */
             club: string | null;
+            /** Verdict */
+            verdict: ("correct" | "wrong") | null;
         };
         /**
          * NumberModel

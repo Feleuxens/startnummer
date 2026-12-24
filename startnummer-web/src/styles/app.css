@@ -709,12 +709,22 @@ progress {
   border-radius: var(--radius);
   overflow: hidden;
 }
+.test-photos button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--ground);
+}
+.test-photos button:focus-visible {
+  outline-offset: -3px;
+}
 .test-photos img {
   display: block;
   width: 100%;
   height: 200px;
   object-fit: contain;
-  background: var(--ground);
 }
 .test-results {
   display: grid;
@@ -722,17 +732,104 @@ progress {
   gap: 14px;
   padding: 14px;
 }
-.test-results h4 {
-  margin: 0 0 4px;
+.photo-verdict {
+  white-space: nowrap;
+}
+.administration .test-look {
+  margin: 16px 0 24px;
+}
+.photo-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.photo-result h4 {
+  margin: 0 0 6px;
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
 }
-.test-results ul {
+.photo-result h4 small {
+  display: block;
+  color: var(--text);
+}
+.photo-result ul {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.photo-result p {
+  margin: 4px 0 0;
+}
+.test-viewer {
+  width: calc(100% - 32px);
+  max-width: none;
+  height: calc(100dvh - 32px);
+  max-height: none;
+  padding: 18px;
+  background: var(--ground);
+  color: var(--text);
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+}
+.test-viewer[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.test-viewer::backdrop {
+  background: #000c;
+}
+.test-viewer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.test-viewer-header h2 {
+  margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.test-viewer-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 40%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+}
+.test-viewer-photo {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.test-viewer-photo img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}
+.test-viewer-results {
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+.test-viewer-results .photo-result {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 14px;
+}
+.test-viewer-results .reference {
+  grid-column: 1 / -1;
+}
+@media (max-width: 800px) {
+  .test-viewer-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 50% minmax(0, 1fr);
+  }
 }
 .review-toolbar label {
   display: flex;

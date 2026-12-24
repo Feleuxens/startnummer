@@ -7,6 +7,7 @@ export type Thresholds = Schema['Thresholds-Output'];
 export type ModelTest = Schema['ModelTest'];
 export type TestedSetup = Schema['TestedSetup'];
 export type Evaluation = Schema['EvaluationResult'];
+export type Outcome = Evaluation['photos'][number];
 export type Device = Schema['Backend'];
 export type ThresholdName = keyof Thresholds;
 export type Choice = Pick<Setup, 'person_model' | 'face_model' | 'number_model'>;

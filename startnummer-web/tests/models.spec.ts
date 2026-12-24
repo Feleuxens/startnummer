@@ -38,6 +38,32 @@ test('compare models on an approved album, tune thresholds, and use them as defa
   await expect(first.getByRole('cell').nth(3)).toHaveText('4');
   await expect(page.getByText('Up to date.')).toBeVisible({ timeout: 15_000 });
 
+  await page.getByRole('button', { name: 'Look through photos', exact: true }).click();
+  const viewer = page.getByRole('dialog');
+  await expect(viewer).toContainText('1 / 4');
+  await expect(viewer).toContainText('Approved caption');
+  await expect(viewer).toContainText('Caption for photo');
+  // The approved caption, and all four setups beside the photo.
+  await expect(viewer.getByRole('heading', { level: 4 })).toHaveCount(5);
+  await expect(viewer.getByText('Missed: Alex Example (12)')).toHaveCount(2);
+  await expect(viewer.getByText('✓ correct')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/models-viewer.png' });
+  const firstName = await viewer.getByRole('heading', { level: 2 }).textContent();
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer).toContainText('2 / 4');
+  await expect(viewer.getByRole('heading', { level: 2 })).not.toHaveText(firstName ?? '');
+  await viewer.getByRole('button', { name: 'Next photo', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Next photo', exact: true }).click();
+  await expect(viewer).toContainText('4 / 4');
+  await expect(viewer.getByRole('button', { name: 'Next photo', exact: true })).toBeDisabled();
+  await page.keyboard.press('ArrowLeft');
+  await expect(viewer).toContainText('3 / 4');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/models-viewer-mobile.png' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+
   const confidence = page.getByLabel('Number confidence for naming', { exact: true });
   await confidence.fill('0.6');
   await expect(first.getByRole('cell').nth(1)).toHaveText('4 (+4)');
@@ -47,6 +73,12 @@ test('compare models on an approved album, tune thresholds, and use them as defa
   await expect(photos).toContainText('4 photos');
   await expect(photos.getByRole('listitem').first()).toContainText('Alex Example (12)');
   await expect(photos.getByRole('listitem').first()).toContainText('Nobody named');
+  await photos
+    .getByRole('button', { name: /^Compare results for/ })
+    .first()
+    .click();
+  await expect(viewer).toContainText('Before the change');
+  await viewer.getByRole('button', { name: 'Close photo', exact: true }).click();
   await page.screenshot({ path: 'test-results/models-open.png', fullPage: true });
   await page.getByRole('button', { name: 'Keep these counts', exact: true }).click();
   await expect(page.getByText('These counts stay after the test closes.')).toBeVisible();

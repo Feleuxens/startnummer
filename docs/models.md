@@ -34,11 +34,21 @@ without a roster, the test shows only how the setups differ.
 
 Compare times only between tests that ran without other analyses at the same time.
 
+## Look through the photos
+
+Choose **Look through photos**, or select a photo under **Photos**. It opens large, with
+the approved caption and every setup's result beside it. Correct and wrong people are
+marked, and missed people are listed. Use **Previous photo** and **Next photo** or the
+arrow keys.
+
+Under **Photos**, **Show** limits this to photos where setups differ, where people are
+wrong or missed, or that a threshold changed. **Compare with** limits it to one other setup.
+Look through the photos before the test closes; results for single photos are not saved.
+
 ## Try thresholds
 
 Select a setup and move a slider. The counts update without running the models again,
-and brackets show the difference. Under **Photos**, show what the thresholds changed
-or where two setups differ.
+and brackets show the difference. Photos then also show the result before the change.
 
 - **Keep these counts** saves the current thresholds and counts with the test.
 - **Use as default** saves the models and thresholds for albums you analyze from now on.
