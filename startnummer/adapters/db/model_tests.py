@@ -86,6 +86,12 @@ class ModelTestStore:
                 statement = statement.where(ModelTestRow.id == test_id)
             session.execute(statement.values(state="closed"))
 
+    def lost(self, owner_id: UUID, test_id: UUID, error: str) -> None:
+        """Close an open test and say why, keeping its counts."""
+        document = {**self.get(owner_id, test_id).document, "error": error}
+        if not self.save(test_id, document, expected="open", state="closed"):
+            self.close(owner_id, test_id)
+
     def close_abandoned(self) -> None:
         """Tests end with the worker that held them."""
         with self.store.transaction() as session:

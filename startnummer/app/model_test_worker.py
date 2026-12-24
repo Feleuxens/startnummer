@@ -10,6 +10,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -205,8 +206,13 @@ class _Process:
         context = multiprocessing.get_context("spawn")
         lifetime, self._lifetime = context.Pipe(duplex=False)
         self._process = context.Process(target=target, args=args, kwargs={"lifetime": lifetime}, daemon=True)
+        # Linux ends a child with the thread that started it, not only with the worker.
+        # The comparison outlives the thread that runs the models, so give it its own.
+        self._ended = threading.Event()
+        started = Future()
+        threading.Thread(target=self._keep, args=(started,), daemon=True).start()
         try:
-            self._process.start()
+            started.result()
         except BaseException:
             self._lifetime.close()
             raise
@@ -214,6 +220,15 @@ class _Process:
             lifetime.close()
             for connection in close:  # Now owned by the child.
                 connection.close()
+
+    def _keep(self, started):
+        try:
+            self._process.start()
+        except BaseException as exc:
+            started.set_exception(exc)
+            return
+        started.set_result(None)
+        self._ended.wait()
 
     @property
     def pid(self):
@@ -232,6 +247,7 @@ class _Process:
                 raise WorkflowError("A model-test process could not be stopped")
             self._process.join()
         finally:
+            self._ended.set()
             self._lifetime.close()
 
 
@@ -427,9 +443,12 @@ class ModelTestRunner:
         test = self._open
         if test is None:
             return
-        if test.expired() or not test.comparison.alive():
+        if test.expired():
             self.shut()
-        elif self.records.state(test.test_id) != "open":
+        elif not test.comparison.alive():
+            self._end(test)
+            self.records.lost(test.owner_id, test.test_id, "The results ended unexpectedly. Start the test again.")
+        elif self.records.state(test.test_id) not in ("running", "open"):  # Running until its counts are saved.
             self._end(test)
 
     def _end(self, test):

@@ -320,3 +320,34 @@ def test_editing_the_caption_removes_the_reference(installation):
     photo = approve_as_alex(service, batch)
     service.edit(batch.album.owner_id, batch.album.id, photo.id, Edit(revision=photo.revision, caption="Changed"))
     assert installation.start().json()["reference_photos"] == 0
+
+
+def test_stays_open_after_the_thread_that_ran_the_models_ends(installation):
+    # Linux ends a child process together with the thread that started it.
+    runner, queue = installation.runner, installation.queue
+    loop = threading.Thread(target=queue.run)
+    loop.start()
+    try:
+        test = installation.start().json()
+        wait_for(lambda: installation.test()["state"] not in ("queued", "running"))
+        wait_for(lambda: queue.state == "idle")
+        time.sleep(2.5)  # The queue checks the open test every second.
+        assert installation.test()["state"] == "open"
+        assert installation.evaluate(test).status_code == 200
+        process = installation.held()
+    finally:
+        queue.stopped.set()
+        loop.join(timeout=15)
+    assert not loop.is_alive() and not runner.is_open
+    assert installation.test()["state"] == "closed"
+    wait_for(lambda: not process.is_running())
+
+
+def test_explains_when_the_results_are_lost(installation):
+    installation.start()
+    assert installation.queue.run_once()
+    installation.held().kill()
+    wait_for(lambda: not installation.runner._open.comparison.alive())
+    installation.runner.check()
+    test = installation.test()
+    assert test["state"] == "closed" and "ended unexpectedly" in test["error"]
