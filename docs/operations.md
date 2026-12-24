@@ -51,6 +51,8 @@ Each running album has its own inference process, model memory, decoded-image
 cache, and temporary files. Budget RAM, accelerator memory, and temporary storage
 for the number of albums that can run together.
 
+To choose models and thresholds, or compare them, see [Models](models.md).
+
 Existing face sessions keep their expiry. If another browser saved settings first,
 reload the saved values before editing again. For larger imports, adjust the
 [proxy upload limit](reverse-proxy.md#upload-limits-and-timeouts) and temporary
@@ -89,6 +91,7 @@ replace the `/data/photos` mount point itself.
 Each application container has a read-only root filesystem and a 4 GiB
 memory-backed `/tmp`. Analysis stages originals there. Budget memory for those
 files, model buffers, inference, and the decoded-image cache (512 MiB by default).
+A [model test](models.md) stages its album there too, until its models finish.
 Adjust tmpfs capacity and import limits together. Core dumps are disabled; host
 swap needs separate configuration if memory must never be paged to disk.
 
@@ -175,6 +178,6 @@ ports, `--cache-mb` controls the decoded-image cache (`0` disables it), and
 after one job and discards its face sessions, so it is unsuitable for retaining
 face selectors during interactive review.
 
-Stopping a worker interrupts analysis and clears face sessions; saved captions
-remain. An API restart can retain a compatible worker's face sessions. Run one
+Stopping a worker interrupts analysis, clears face sessions, and closes an open model
+test; saved captions remain. An API restart can retain a compatible worker's face sessions. Run one
 worker service per installation. Use **Maximum concurrent albums** to run analyses in parallel.

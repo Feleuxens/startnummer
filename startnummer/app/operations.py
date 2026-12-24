@@ -10,7 +10,22 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from startnummer.adapters.db.schema import Base, JobRow
-from startnummer.app.contracts import Administration, RuntimeSettings, WorkerHealth
+from startnummer.app.contracts import (
+    Administration,
+    AnalysisOptions,
+    AnalysisSettings,
+    RuntimeSettings,
+    ThresholdRange,
+    WorkerHealth,
+)
+from startnummer.core.analysis_setup import (
+    FACE_CONFIDENCE,
+    FACE_SIMILARITY,
+    LOWEST,
+    MODELS,
+    PERSON_CONFIDENCE,
+    Thresholds,
+)
 
 RUNTIME_FIELDS = {"max_file_bytes", "max_batch_bytes", "session_ttl", "max_concurrent_jobs"}
 
@@ -30,6 +45,33 @@ def runtime_settings(store, settings, *, owner_id=None, session=None):
             "session_ttl": settings.session_ttl,
             "max_concurrent_jobs": settings.max_concurrent_jobs,
             **{key: value for key, value in document.items() if key in RUNTIME_FIELDS},
+        },
+    )
+
+
+def analysis_setup(store, owner_id=None):
+    _, document = store.installation_settings(owner_id)
+    return AnalysisSettings.model_validate(document.get("analysis", {}))
+
+
+def analysis_options(store, owner_id):
+    return AnalysisOptions(
+        **analysis_setup(store, owner_id).model_dump(),
+        models=list(MODELS),
+        ranges={
+            name: ThresholdRange(
+                minimum=getattr(LOWEST, name),
+                maximum=next(rule.le for rule in field.metadata if hasattr(rule, "le")),
+                default=field.default,
+            )
+            for name, field in Thresholds.model_fields.items()
+        },
+        defaults={
+            **{model: {"person_confidence": value} for model, value in PERSON_CONFIDENCE.items()},
+            **{
+                model: {"face_confidence": value, "face_similarity": FACE_SIMILARITY[model]}
+                for model, value in FACE_CONFIDENCE.items()
+            },
         },
     )
 

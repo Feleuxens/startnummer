@@ -36,6 +36,13 @@ apart from description changes. Apply shows its progress, and after a failure th
 preview reloads to show what's left. The photo panel links to each gallery that
 has the photo.
 
+## Model tests
+
+Show counts before details: the comparison table first, then thresholds, then photos.
+Mark a change against the starting thresholds with its sign as well as its color.
+Name what stays and what is deleted when a test closes. Saving a setup as the default
+is a separate, confirmed step.
+
 ## Roster and discipline selection
 
 Imports can omit the roster. Keep manual naming and face propagation available;

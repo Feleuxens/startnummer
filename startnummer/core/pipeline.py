@@ -5,28 +5,28 @@ cross-photo bib propagation and are excluded from AnalysisRecord.
 """
 
 import hashlib
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
-from itertools import combinations
 from pathlib import Path
 from time import perf_counter
 from typing import NamedTuple
 
-from startnummer.core.association import GroupedSubject, group_subjects
+from startnummer.core.analysis_setup import DEFAULT_THRESHOLDS, Thresholds
+from startnummer.core.association import GroupedSubject, group_subjects, select_faces
 from startnummer.core.description import build_description
 from startnummer.core.entrytable import ATHLETE_AUTO, match_photo, table_supports, trusted_bib_values
 from startnummer.core.enums import Source, Status
-from startnummer.core.identity import DEFAULT_MIN_SIMILARITY, FaceItem, cluster_faces
+from startnummer.core.identity import FaceItem, PairFinder, cluster_faces, similar_pairs
 from startnummer.core.interfaces import CueDetector, Detector, EntryList, FaceEngine, OcrReader, ShirtReader
 from startnummer.core.models import Confident, Subject
 from startnummer.core.record import Album, AnalysisRecord
 from startnummer.core.sports import get
-from startnummer.core.teams import Shirt, TeamSubject, numbers_exclude, resolve_teams
-from startnummer.core.types import FaceDetection
+from startnummer.core.teams import ColourLimits, Shirt, TeamSubject, numbers_exclude, resolve_teams
+from startnummer.core.types import FaceDetection, OcrResult, PersonDetection
 
-# Placeholders until tuned against real albums.
-STRONG_BIB_CONFIDENCE = 0.8  # a bib this confident may be propagated to face matches
+# A bib this confident may be propagated to face matches. Review uses this default too.
+STRONG_BIB_CONFIDENCE = DEFAULT_THRESHOLDS.number_confidence
 PROPAGATION_DISCOUNT = 0.9  # propagated confidence = source confidence * discount
 
 FaceKey = tuple[int, int]  # (photo index, subject index)
@@ -118,31 +118,13 @@ def _status(photo: "_PhotoAnalysis", min_bib_confidence: float, matched: bool, u
     return Status.AUTO
 
 
-def face_cannot_links(
-    items: Sequence[FaceItem],
-    strong_bibs: Mapping[Hashable, str],
-    exclude: Callable[[str, str], bool] = str.__ne__,
-) -> list[tuple[Hashable, Hashable]]:
-    """Cannot-link pairs over FaceKey-keyed items: same photo, or different bibs."""
-    links: list[tuple[Hashable, Hashable]] = []
-
-    by_photo: dict[int, list[Hashable]] = {}
-    for item in items:
-        by_photo.setdefault(item.key[0], []).append(item.key)
-    for keys in by_photo.values():
-        links.extend(combinations(keys, 2))
-
-    with_bib = [(item.key, strong_bibs[item.key]) for item in items if item.key in strong_bibs]
-    links.extend((ka, kb) for (ka, va), (kb, vb) in combinations(with_bib, 2) if exclude(va, vb))
-    return links
-
-
 def _propagate_bibs(
     photos: list[_PhotoAnalysis],
     *,
     min_similarity: float,
     min_bib_confidence: float,
     entry_list: EntryList | None = None,
+    pairs: PairFinder = similar_pairs,
 ) -> list[list[FaceKey]]:
     """Within-album: give face-matched subjects without a strong bib the bib of
     their cluster. With a roster, only exact roster bibs and manual corrections
@@ -151,7 +133,7 @@ def _propagate_bibs(
     """
     team_numbers = entry_list is not None and entry_list.team_numbers
     items = [
-        FaceItem(key=(pi, si), embeddings=[f.embedding for f in grouped.faces])
+        FaceItem(key=(pi, si), photo=pi, embeddings=[f.embedding for f in grouped.faces])
         for pi, photo in enumerate(photos)
         for si, grouped in enumerate(photo.grouped)
         if grouped.faces
@@ -171,9 +153,9 @@ def _propagate_bibs(
     clusters = cluster_faces(
         items,
         min_similarity=min_similarity,
-        cannot_link=face_cannot_links(
-            items, strong_bibs, partial(_excluded_by_team_list, entry_list) if team_numbers else str.__ne__
-        ),
+        numbers=strong_bibs,
+        exclude=partial(_excluded_by_team_list, entry_list) if team_numbers else str.__ne__,
+        pairs=pairs,
     )
     if team_numbers:
         return clusters
@@ -203,7 +185,7 @@ def _excluded_by_team_list(entries: EntryList, a: str, b: str) -> bool:
 
 
 def _resolve_teams(
-    photos: list[_PhotoAnalysis], groups: list[list[FaceKey]], entries: EntryList, min_bib_confidence: float
+    photos: list[_PhotoAnalysis], groups: list[list[FaceKey]], entries: EntryList, thresholds: Thresholds
 ) -> set[FaceKey]:
     subjects = {}
     for pi, photo in enumerate(photos):
@@ -211,7 +193,7 @@ def _resolve_teams(
             pick = strong_bib(
                 subject.bibs,
                 grouped.bib_boxes,
-                min_bib_confidence,
+                thresholds.number_confidence,
                 allowed_values=trusted_bib_values(subject.bibs, entries),
             )
             contested = pick is not None and pick.contested
@@ -221,7 +203,8 @@ def _resolve_teams(
                 contested=contested,
                 shirt=photo.shirts.get(id(grouped)),
             )
-    return resolve_teams(subjects, groups, entries)
+    limits = ColourLimits(thresholds.shirt_similarity, thresholds.shirt_margin)
+    return resolve_teams(subjects, groups, entries, limits)
 
 
 def analyze_album(
@@ -234,12 +217,15 @@ def analyze_album(
     shirts: ShirtReader | None = None,
     cues: CueDetector | None = None,
     entry_list: EntryList | None = None,
-    min_face_similarity: float = DEFAULT_MIN_SIMILARITY,
-    min_bib_confidence: float = STRONG_BIB_CONFIDENCE,
+    thresholds: Thresholds = DEFAULT_THRESHOLDS,
     on_progress: Callable[[int, int, str], None] | None = None,
     on_faces: Callable[[int, int, Sequence[FaceDetection]], None] | None = None,
     on_face_groups: Callable[[list[list[FaceKey]]], None] | None = None,
 ) -> list[AnalysisRecord]:
+    """Read every photo, then decide who is who.
+
+    The adapters already apply the detection thresholds; the rest apply here.
+    """
     module = get(album.sport)
     photos: list[_PhotoAnalysis] = []
     teams = entry_list is not None and entry_list.team_numbers
@@ -251,16 +237,8 @@ def analyze_album(
 
     start_time = perf_counter()
     for index, path in enumerate(image_paths):
-        record = AnalysisRecord(
-            owner_id=album.owner_id,
-            album_id=album.id,
-            content_hash=_sha256(path),
-            source_path=path,
-            meet_name=(album.meet_name or "").strip()
-            or ((entry_list.competition or "").strip() if entry_list is not None else None)
-            or None,
-            event=module.new_event(),
-        )
+        record = _new_record(album, _sha256(path), entry_list)
+        record.source_path = path
         grouped = []
         shirt_colours: dict[int, Shirt] = {}
         if on_progress:
@@ -299,23 +277,119 @@ def analyze_album(
         if on_progress:
             on_progress(index + 1, len(image_paths), "analyzing")
 
+    if faces is not None and on_progress:
+        on_progress(len(image_paths), len(image_paths), "linking faces")
+    _decide(
+        album, photos, entry_list, thresholds, link_faces=faces is not None, on_faces=on_faces, on_groups=on_face_groups
+    )
+
+    print(f"Finished pipeline in {perf_counter() - start_time}")
+    print(f"Person detection (accumulated): {time_total_person}")
+    print(f"Ocr detection (accumulated): {time_total_ocr}")
+    print(f"Face detection (accumulated): {time_total_face}")
+    print(f"Grouping detection (accumulated): {time_total_grouping}")
+
+    return [photo.record for photo in photos]
+
+
+def _new_record(album: Album, content_hash: str, entry_list: EntryList | None) -> AnalysisRecord:
+    return AnalysisRecord(
+        owner_id=album.owner_id,
+        album_id=album.id,
+        content_hash=content_hash,
+        meet_name=(album.meet_name or "").strip()
+        or ((entry_list.competition or "").strip() if entry_list is not None else None)
+        or None,
+        event=get(album.sport).new_event(),
+    )
+
+
+class PhotoReadings(NamedTuple):
+    """Everything the models saw in one photo. Contains face data; never persisted."""
+
+    content_hash: str
+    persons: Sequence[PersonDetection]
+    ocr: OcrResult
+    faces: Sequence[FaceDetection]
+    shirts: Sequence[Shirt | None] | None = None  # aligned with persons
+    failed: bool = False
+
+
+def select_readings(readings: PhotoReadings, thresholds: Thresholds) -> PhotoReadings:
+    """What the adapters would have returned with these thresholds."""
+    keep = [person.confidence >= thresholds.person_confidence for person in readings.persons]
+    return readings._replace(
+        persons=[person for person, kept in zip(readings.persons, keep, strict=True) if kept],
+        shirts=None
+        if readings.shirts is None
+        else [shirt for shirt, kept in zip(readings.shirts, keep, strict=True) if kept],
+        ocr=OcrResult(
+            bibs=[read for read in readings.ocr.bibs if read.confidence >= thresholds.number_reading],
+            texts=[read for read in readings.ocr.texts if read.confidence >= thresholds.number_reading],
+        ),
+        faces=select_faces(readings.faces, thresholds.face_confidence, thresholds.face_height),
+    )
+
+
+def decide_album(
+    album: Album,
+    readings: Sequence[PhotoReadings],
+    *,
+    entry_list: EntryList | None = None,
+    thresholds: Thresholds = DEFAULT_THRESHOLDS,
+    link_faces: bool = True,
+    pairs: PairFinder = similar_pairs,
+) -> list[AnalysisRecord]:
+    """Decide who is who from saved readings, with the same rules as analyze_album."""
+    photos = []
+    for photo in readings:
+        record = _new_record(album, photo.content_hash, entry_list)
+        if photo.failed:
+            record.status = Status.FAILED
+            photos.append(_PhotoAnalysis(record=record, grouped=[]))
+            continue
+        chosen = select_readings(photo, thresholds)
+        grouped = group_subjects(chosen.persons, chosen.ocr.bibs, chosen.faces, chosen.ocr.texts)
+        by_person = {id(p): s for p, s in zip(chosen.persons, chosen.shirts or (), strict=False) if s is not None}
+        shirts = {id(g): by_person[id(g.person)] for g in grouped if id(g.person) in by_person}
+        record.subjects = [Subject(bibs=list(g.bibs)) for g in grouped]
+        photos.append(_PhotoAnalysis(record=record, grouped=grouped, shirts=shirts))
+    _decide(album, photos, entry_list, thresholds, link_faces=link_faces, pairs=pairs)
+    return [photo.record for photo in photos]
+
+
+def _decide(
+    album: Album,
+    photos: list[_PhotoAnalysis],
+    entry_list: EntryList | None,
+    thresholds: Thresholds,
+    *,
+    link_faces: bool,
+    pairs: PairFinder = similar_pairs,
+    on_faces: Callable[[int, int, Sequence[FaceDetection]], None] | None = None,
+    on_groups: Callable[[list[list[FaceKey]]], None] | None = None,
+) -> None:
+    teams = entry_list is not None and entry_list.team_numbers
+    min_bib_confidence = thresholds.number_confidence
     if entry_list is not None:
         for photo in photos:
             _match_and_filter(photo, entry_list, min_bib_confidence)
 
     groups: list[list[FaceKey]] = []
-    if faces is not None:
-        if on_progress:
-            on_progress(len(image_paths), len(image_paths), "linking faces")
+    if link_faces:
         groups = _propagate_bibs(
-            photos, min_similarity=min_face_similarity, min_bib_confidence=min_bib_confidence, entry_list=entry_list
+            photos,
+            min_similarity=thresholds.face_similarity,
+            min_bib_confidence=min_bib_confidence,
+            entry_list=entry_list,
+            pairs=pairs,
         )
-        if on_face_groups:
-            on_face_groups(groups)
+        if on_groups:
+            on_groups(groups)
 
     by_colour: set[FaceKey] = set()
     if teams:
-        by_colour = _resolve_teams(photos, groups, entry_list, min_bib_confidence)
+        by_colour = _resolve_teams(photos, groups, entry_list, thresholds)
     elif entry_list is not None:
         # Revisit tentative matches after propagation; preserve confirmed identities.
         for photo in photos:
@@ -336,14 +410,6 @@ def analyze_album(
             for subject_index, grouped in enumerate(photo.grouped):
                 if grouped.faces:
                     on_faces(index, subject_index, grouped.faces)
-
-    print(f"Finished pipeline in {perf_counter() - start_time}")
-    print(f"Person detection (accumulated): {time_total_person}")
-    print(f"Ocr detection (accumulated): {time_total_ocr}")
-    print(f"Face detection (accumulated): {time_total_face}")
-    print(f"Grouping detection (accumulated): {time_total_grouping}")
-
-    return [photo.record for photo in photos]
 
 
 def _hints(photo: _PhotoAnalysis) -> list[list[str]]:

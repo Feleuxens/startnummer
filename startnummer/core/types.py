@@ -25,6 +25,7 @@ class BibRead(NamedTuple):
 class FaceDetection(NamedTuple):
     box: BoundingBox
     embedding: Embedding
+    confidence: float = 1.0
 
 
 class TextRead(NamedTuple):
@@ -56,3 +57,4 @@ class PersonDetection(NamedTuple):
     right_shoulder: Keypoint | None = None
     left_hip: Keypoint | None = None
     right_hip: Keypoint | None = None
+    confidence: float = 1.0

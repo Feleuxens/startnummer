@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
 from startnummer.core.batch import WorkflowError
 
@@ -68,8 +69,8 @@ def openvino_core():
     return core
 
 
-class OpenVinoFaceSession:
-    """The run() boundary used by InsightFace, executed by OpenVINO on CPU."""
+class OpenVinoSession:
+    """The run() boundary of an ONNX Runtime session, executed by OpenVINO on CPU."""
 
     def __init__(self, path):
         core = openvino_core()
@@ -78,17 +79,63 @@ class OpenVinoFaceSession:
 
     def run(self, output_names, inputs):
         result = self.request.infer(inputs, share_inputs=False, share_outputs=False)
-        return [result[self.model.output(name)] for name in output_names]
+        outputs = self.model.outputs if output_names is None else [self.model.output(name) for name in output_names]
+        return [result[output] for output in outputs]
 
 
 def openvino_session(path):
-    return OpenVinoFaceSession(path)
+    return OpenVinoSession(path)
 
 
 @dataclass
 class Runtime:
     backend: Backend
     providers: list
+
+
+def open_model(path, runtime, *, apple_units="CPUAndNeuralEngine"):
+    """Open an ONNX model on the selected device; never falls back to another one silently."""
+    if runtime.backend is Backend.OPENVINO:
+        return openvino_session(path)
+    import onnxruntime as ort
+
+    providers = runtime.providers
+    if runtime.backend is Backend.APPLE:
+        # Steps whose size depends on the photo, such as sorting out duplicates, stay on the CPU:
+        # CoreML fails on them when nothing was found.
+        name, options = providers[0]
+        providers = [
+            (name, {**options, "MLComputeUnits": apple_units, "RequireStaticInputShapes": "1"}),
+            *providers[1:],
+        ]
+    session = ort.InferenceSession(str(path), providers=providers)
+    first = providers[0]
+    expected = first[0] if isinstance(first, tuple) else first
+    if expected not in session.get_providers():
+        raise BackendUnavailable("The requested inference provider failed to initialize")
+    return session
+
+
+def available_backends(*, system=None, machine=None, packages=None, gpu=None):
+    """The devices this installation can use, without importing a model runtime."""
+    system, machine = system or sys.platform, machine or platform.machine()
+    if packages is None:
+        packages = {
+            name for name in ("torch", "onnxruntime", "coremltools", "openvino", "onnxruntime-gpu") if installed(name)
+        }
+    if "torch" not in packages or not packages & {"onnxruntime", "onnxruntime-gpu"}:
+        return []
+    if gpu is None:
+        # The driver's device files; WSL uses /dev/dxg.
+        gpu = any(Path(path).exists() for path in ("/dev/nvidiactl", "/dev/dxg"))
+    found = [Backend.CPU]
+    if system == "linux" and machine == "x86_64" and "openvino" in packages:
+        found.append(Backend.OPENVINO)
+    if system == "linux" and gpu and "onnxruntime-gpu" in packages:
+        found.append(Backend.CUDA)
+    if system == "darwin" and machine == "arm64" and "coremltools" in packages:
+        found.append(Backend.APPLE)
+    return found
 
 
 def prepare_runtime(requested, model_root):

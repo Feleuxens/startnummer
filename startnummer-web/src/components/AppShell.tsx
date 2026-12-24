@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Schema } from '../api/types';
 
-export type Screen = 'albums' | 'new' | 'review' | 'admin' | 'account';
+export type Screen = 'albums' | 'new' | 'review' | 'admin' | 'tests' | 'account';
 
 export default function AppShell({
   session,
@@ -13,6 +13,7 @@ export default function AppShell({
   onAlbums,
   onNew,
   onAdmin,
+  onTests,
   onAccount,
   onSignOut,
   children,
@@ -26,6 +27,7 @@ export default function AppShell({
   onAlbums: () => void;
   onNew: () => void;
   onAdmin: () => void;
+  onTests: () => void;
   onAccount: () => void;
   onSignOut: () => void;
   children: ReactNode;
@@ -61,9 +63,14 @@ export default function AppShell({
               Account
             </button>
             {session.is_admin && (
-              <button className={screen === 'admin' ? 'active' : ''} onClick={onAdmin}>
-                Administration
-              </button>
+              <>
+                <button className={screen === 'admin' ? 'active' : ''} onClick={onAdmin}>
+                  Administration
+                </button>
+                <button className={screen === 'tests' ? 'active' : ''} onClick={onTests}>
+                  Model tests
+                </button>
+              </>
             )}
             <button onClick={onSignOut}>
               {running ? 'Sign out and cancel analysis' : 'Sign out'}
@@ -82,7 +89,9 @@ export default function AppShell({
                   ? 'Account'
                   : screen === 'admin'
                     ? 'Administration'
-                    : 'Your photo workspace'}
+                    : screen === 'tests'
+                      ? 'Model tests'
+                      : 'Your photo workspace'}
           </span>
         </header>
         {children}

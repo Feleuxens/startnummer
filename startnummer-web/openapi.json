@@ -1053,6 +1053,296 @@
         }
       }
     },
+    "/api/admin/analysis": {
+      "get": {
+        "summary": "Get Analysis",
+        "operationId": "get_analysis_api_admin_analysis_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisOptions"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save Analysis",
+        "operationId": "save_analysis_api_admin_analysis_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisOptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/model-tests": {
+      "get": {
+        "summary": "List Model Tests",
+        "operationId": "list_model_tests_api_admin_model_tests_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTestOverview"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Model Test",
+        "operationId": "start_model_test_api_admin_model_tests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/model-tests/{test_id}/evaluate": {
+      "post": {
+        "summary": "Evaluate Model Test",
+        "operationId": "evaluate_model_test_api_admin_model_tests__test_id__evaluate_post",
+        "parameters": [
+          {
+            "name": "test_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Test Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Evaluation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/model-tests/{test_id}/keep": {
+      "post": {
+        "summary": "Keep Model Test Result",
+        "operationId": "keep_model_test_result_api_admin_model_tests__test_id__keep_post",
+        "parameters": [
+          {
+            "name": "test_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Test Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Evaluation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/model-tests/{test_id}/close": {
+      "post": {
+        "summary": "Close Model Test",
+        "operationId": "close_model_test_api_admin_model_tests__test_id__close_post",
+        "parameters": [
+          {
+            "name": "test_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Test Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/model-tests/{test_id}": {
+      "delete": {
+        "summary": "Delete Model Test",
+        "operationId": "delete_model_test_api_admin_model_tests__test_id__delete",
+        "parameters": [
+          {
+            "name": "test_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Test Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Model Test Api Admin Model Tests  Test Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/integrations/chevereto": {
       "get": {
         "summary": "Integration Status",
@@ -3252,6 +3542,53 @@
         ],
         "title": "AnalysisDocument"
       },
+      "AnalysisOptions": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "default": 0
+          },
+          "setup": {
+            "$ref": "#/components/schemas/AnalysisSetup-Output"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelInfo"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "ranges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ThresholdRange"
+            },
+            "type": "object",
+            "title": "Ranges"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Defaults"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "setup",
+          "models",
+          "ranges",
+          "defaults"
+        ],
+        "title": "AnalysisOptions"
+      },
       "AnalysisRecord": {
         "properties": {
           "id": {
@@ -3386,6 +3723,162 @@
           "updated_at"
         ],
         "title": "AnalysisRecord"
+      },
+      "AnalysisRun": {
+        "properties": {
+          "setup": {
+            "$ref": "#/components/schemas/AnalysisSetup-Output"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "setup",
+          "device",
+          "finished_at"
+        ],
+        "title": "AnalysisRun",
+        "description": "The models, thresholds, and device behind a batch's latest analysis."
+      },
+      "AnalysisSettings": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "default": 0
+          },
+          "setup": {
+            "$ref": "#/components/schemas/AnalysisSetup-Input"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AnalysisSettings"
+      },
+      "AnalysisSetup-Input": {
+        "properties": {
+          "person_model": {
+            "$ref": "#/components/schemas/PersonModel",
+            "default": "yolo11n-pose"
+          },
+          "face_model": {
+            "$ref": "#/components/schemas/FaceModel",
+            "default": "buffalo_l"
+          },
+          "number_model": {
+            "$ref": "#/components/schemas/NumberModel",
+            "default": "ppocrv6-small"
+          },
+          "face_image_size": {
+            "type": "integer",
+            "enum": [
+              640,
+              960,
+              1280
+            ],
+            "title": "Face Image Size",
+            "default": 960
+          },
+          "number_image_size": {
+            "type": "integer",
+            "maximum": 6000.0,
+            "minimum": 640.0,
+            "title": "Number Image Size",
+            "default": 2500
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/Thresholds-Input"
+          },
+          "saved": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "maxProperties": 6,
+            "title": "Saved"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AnalysisSetup"
+      },
+      "AnalysisSetup-Output": {
+        "properties": {
+          "person_model": {
+            "$ref": "#/components/schemas/PersonModel",
+            "default": "yolo11n-pose"
+          },
+          "face_model": {
+            "$ref": "#/components/schemas/FaceModel",
+            "default": "buffalo_l"
+          },
+          "number_model": {
+            "$ref": "#/components/schemas/NumberModel",
+            "default": "ppocrv6-small"
+          },
+          "face_image_size": {
+            "type": "integer",
+            "enum": [
+              640,
+              960,
+              1280
+            ],
+            "title": "Face Image Size",
+            "default": 960
+          },
+          "number_image_size": {
+            "type": "integer",
+            "maximum": 6000.0,
+            "minimum": 640.0,
+            "title": "Number Image Size",
+            "default": 2500
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/Thresholds-Output"
+          },
+          "saved": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "maxProperties": 6,
+            "title": "Saved"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "person_model",
+          "face_model",
+          "number_model",
+          "face_image_size",
+          "number_image_size",
+          "thresholds",
+          "saved"
+        ],
+        "title": "AnalysisSetup"
       },
       "Athlete": {
         "properties": {
@@ -3643,6 +4136,17 @@
         ],
         "title": "AuthenticatorSetup"
       },
+      "Backend": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "cpu",
+          "openvino",
+          "cuda",
+          "apple"
+        ],
+        "title": "Backend"
+      },
       "Batch": {
         "properties": {
           "schema_version": {
@@ -3674,6 +4178,16 @@
               }
             ]
           },
+          "analyzed_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3692,6 +4206,7 @@
           "roster",
           "photos",
           "target",
+          "analyzed_with",
           "created_at",
           "updated_at"
         ],
@@ -4792,6 +5307,124 @@
         "type": "object",
         "title": "EntryList"
       },
+      "EvaluatedPhoto": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/NamedPerson"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Numbers"
+          },
+          "needs_review": {
+            "type": "boolean",
+            "title": "Needs Review",
+            "default": false
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed",
+            "default": false
+          },
+          "correct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct"
+          },
+          "wrong": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wrong"
+          },
+          "missed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missed"
+          },
+          "photo_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Photo Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "numbers",
+          "needs_review",
+          "failed",
+          "correct",
+          "wrong",
+          "missed",
+          "photo_id"
+        ],
+        "title": "EvaluatedPhoto"
+      },
+      "Evaluation": {
+        "properties": {
+          "setup": {
+            "type": "integer",
+            "exclusiveMaximum": 36.0,
+            "minimum": 0.0,
+            "title": "Setup"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/Thresholds-Input"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "setup",
+          "thresholds"
+        ],
+        "title": "Evaluation"
+      },
+      "EvaluationResult": {
+        "properties": {
+          "score": {
+            "$ref": "#/components/schemas/Score"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluatedPhoto"
+            },
+            "type": "array",
+            "title": "Photos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "photos"
+        ],
+        "title": "EvaluationResult"
+      },
       "FaceBox": {
         "properties": {
           "subject": {
@@ -4812,6 +5445,15 @@
           "box"
         ],
         "title": "FaceBox"
+      },
+      "FaceModel": {
+        "type": "string",
+        "enum": [
+          "buffalo_l",
+          "yunet-auraface",
+          "yunet-sface"
+        ],
+        "title": "FaceModel"
       },
       "FaceTarget": {
         "properties": {
@@ -5583,6 +6225,337 @@
         ],
         "title": "ManualPerson"
       },
+      "ModelInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "commercial_use": {
+            "type": "boolean",
+            "title": "Commercial Use"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task",
+          "label",
+          "license",
+          "commercial_use",
+          "note"
+        ],
+        "title": "ModelInfo"
+      },
+      "ModelRun": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "device": {
+            "$ref": "#/components/schemas/Backend"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "default": "waiting"
+          },
+          "load_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Seconds"
+          },
+          "ms_per_photo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms Per Photo"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "model",
+          "device",
+          "state",
+          "load_seconds",
+          "ms_per_photo",
+          "error"
+        ],
+        "title": "ModelRun",
+        "description": "One model reading the whole album on one device."
+      },
+      "ModelTest": {
+        "properties": {
+          "album_name": {
+            "type": "string",
+            "title": "Album Name"
+          },
+          "photos": {
+            "type": "integer",
+            "title": "Photos"
+          },
+          "reference_photos": {
+            "type": "integer",
+            "title": "Reference Photos"
+          },
+          "keep_minutes": {
+            "type": "integer",
+            "title": "Keep Minutes"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": "queued"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "default": 0
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ModelRun"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "setups": {
+            "items": {
+              "$ref": "#/components/schemas/TestedSetup"
+            },
+            "type": "array",
+            "title": "Setups"
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/components/schemas/TestedSetup"
+            },
+            "type": "array",
+            "title": "Kept"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Batch Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "open",
+              "closed",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "album_name",
+          "photos",
+          "reference_photos",
+          "keep_minutes",
+          "phase",
+          "completed",
+          "runs",
+          "setups",
+          "kept",
+          "expires_at",
+          "error",
+          "id",
+          "batch_id",
+          "state",
+          "created_at"
+        ],
+        "title": "ModelTest"
+      },
+      "ModelTestOverview": {
+        "properties": {
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTest"
+            },
+            "type": "array",
+            "title": "Tests"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Backend"
+            },
+            "type": "array",
+            "title": "Devices"
+          },
+          "worker_reachable": {
+            "type": "boolean",
+            "title": "Worker Reachable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tests",
+          "devices",
+          "worker_reachable"
+        ],
+        "title": "ModelTestOverview"
+      },
+      "ModelTestRequest": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Batch Id"
+          },
+          "person_models": {
+            "items": {
+              "$ref": "#/components/schemas/PersonModel"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Person Models"
+          },
+          "face_models": {
+            "items": {
+              "$ref": "#/components/schemas/FaceModel"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Face Models"
+          },
+          "number_models": {
+            "items": {
+              "$ref": "#/components/schemas/NumberModel"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Number Models"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Backend"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Devices"
+          },
+          "face_image_size": {
+            "type": "integer",
+            "enum": [
+              640,
+              960,
+              1280
+            ],
+            "title": "Face Image Size",
+            "default": 960
+          },
+          "number_image_size": {
+            "type": "integer",
+            "maximum": 6000.0,
+            "minimum": 640.0,
+            "title": "Number Image Size",
+            "default": 2500
+          },
+          "keep_minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Keep Minutes",
+            "default": 30
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "batch_id",
+          "person_models",
+          "face_models",
+          "number_models",
+          "devices"
+        ],
+        "title": "ModelTestRequest"
+      },
       "NameOrder": {
         "type": "string",
         "enum": [
@@ -5592,6 +6565,51 @@
           "as_written"
         ],
         "title": "NameOrder"
+      },
+      "NamedPerson": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bib": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bib"
+          },
+          "club": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Club"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "bib",
+          "club"
+        ],
+        "title": "NamedPerson"
+      },
+      "NumberModel": {
+        "type": "string",
+        "enum": [
+          "ppocrv6-small",
+          "ppocrv6-medium"
+        ],
+        "title": "NumberModel"
       },
       "PasskeyChallenge": {
         "properties": {
@@ -5710,6 +6728,15 @@
           "password"
         ],
         "title": "PasswordConfirmation"
+      },
+      "PersonModel": {
+        "type": "string",
+        "enum": [
+          "yolo11n-pose",
+          "rtmo-s",
+          "rtmo-m"
+        ],
+        "title": "PersonModel"
       },
       "Photo": {
         "properties": {
@@ -6818,6 +7845,62 @@
         ],
         "title": "RuntimeSettings"
       },
+      "Score": {
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "title": "Photos",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "needs_review": {
+            "type": "integer",
+            "title": "Needs Review",
+            "default": 0
+          },
+          "people_named": {
+            "type": "integer",
+            "title": "People Named",
+            "default": 0
+          },
+          "reference_photos": {
+            "type": "integer",
+            "title": "Reference Photos",
+            "default": 0
+          },
+          "correct": {
+            "type": "integer",
+            "title": "Correct",
+            "default": 0
+          },
+          "wrong": {
+            "type": "integer",
+            "title": "Wrong",
+            "default": 0
+          },
+          "missed": {
+            "type": "integer",
+            "title": "Missed",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos",
+          "failed",
+          "needs_review",
+          "people_named",
+          "reference_photos",
+          "correct",
+          "wrong",
+          "missed"
+        ],
+        "title": "Score"
+      },
       "SecondFactorInfo": {
         "properties": {
           "id": {
@@ -7340,6 +8423,203 @@
         "title": "TargetChoice",
         "description": "Publish a batch to this gallery; expected is the current target's key."
       },
+      "Task": {
+        "type": "string",
+        "enum": [
+          "people",
+          "faces",
+          "numbers"
+        ],
+        "title": "Task"
+      },
+      "TestedSetup": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/Backend"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/AnalysisSetup-Output"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Score"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "setup",
+          "score"
+        ],
+        "title": "TestedSetup"
+      },
+      "ThresholdRange": {
+        "properties": {
+          "minimum": {
+            "type": "number",
+            "title": "Minimum"
+          },
+          "maximum": {
+            "type": "number",
+            "title": "Maximum"
+          },
+          "default": {
+            "type": "number",
+            "title": "Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "minimum",
+          "maximum",
+          "default"
+        ],
+        "title": "ThresholdRange"
+      },
+      "Thresholds-Input": {
+        "properties": {
+          "person_confidence": {
+            "type": "number",
+            "maximum": 0.9,
+            "minimum": 0.1,
+            "title": "Person Confidence",
+            "default": 0.25
+          },
+          "face_confidence": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.5,
+            "title": "Face Confidence",
+            "default": 0.7
+          },
+          "face_height": {
+            "type": "integer",
+            "maximum": 400.0,
+            "minimum": 40.0,
+            "title": "Face Height",
+            "default": 80
+          },
+          "face_similarity": {
+            "type": "number",
+            "maximum": 0.9,
+            "minimum": 0.2,
+            "title": "Face Similarity",
+            "default": 0.45
+          },
+          "number_reading": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.3,
+            "title": "Number Reading",
+            "default": 0.5
+          },
+          "number_confidence": {
+            "type": "number",
+            "maximum": 0.99,
+            "minimum": 0.5,
+            "title": "Number Confidence",
+            "default": 0.8
+          },
+          "shirt_similarity": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.3,
+            "title": "Shirt Similarity",
+            "default": 0.55
+          },
+          "shirt_margin": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": 0.05,
+            "title": "Shirt Margin",
+            "default": 0.2
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Thresholds",
+        "description": "What counts as a detection or a match.\n\nThe lower bounds are also what a model test keeps, so any allowed value can be tried\nwithout running the models again."
+      },
+      "Thresholds-Output": {
+        "properties": {
+          "person_confidence": {
+            "type": "number",
+            "maximum": 0.9,
+            "minimum": 0.1,
+            "title": "Person Confidence",
+            "default": 0.25
+          },
+          "face_confidence": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.5,
+            "title": "Face Confidence",
+            "default": 0.7
+          },
+          "face_height": {
+            "type": "integer",
+            "maximum": 400.0,
+            "minimum": 40.0,
+            "title": "Face Height",
+            "default": 80
+          },
+          "face_similarity": {
+            "type": "number",
+            "maximum": 0.9,
+            "minimum": 0.2,
+            "title": "Face Similarity",
+            "default": 0.45
+          },
+          "number_reading": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.3,
+            "title": "Number Reading",
+            "default": 0.5
+          },
+          "number_confidence": {
+            "type": "number",
+            "maximum": 0.99,
+            "minimum": 0.5,
+            "title": "Number Confidence",
+            "default": 0.8
+          },
+          "shirt_similarity": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.3,
+            "title": "Shirt Similarity",
+            "default": 0.55
+          },
+          "shirt_margin": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": 0.05,
+            "title": "Shirt Margin",
+            "default": 0.2
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "person_confidence",
+          "face_confidence",
+          "face_height",
+          "face_similarity",
+          "number_reading",
+          "number_confidence",
+          "shirt_similarity",
+          "shirt_margin"
+        ],
+        "title": "Thresholds",
+        "description": "What counts as a detection or a match.\n\nThe lower bounds are also what a model test keeps, so any allowed value can be tried\nwithout running the models again."
+      },
       "UserInfo": {
         "properties": {
           "id": {
@@ -7440,6 +8720,13 @@
             "type": "integer",
             "title": "Active Sessions",
             "default": 0
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Backend"
+            },
+            "type": "array",
+            "title": "Devices"
           }
         },
         "type": "object",

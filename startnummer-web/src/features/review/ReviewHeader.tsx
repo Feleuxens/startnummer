@@ -2,6 +2,7 @@ import type { BatchView } from '../../api/types';
 import type { UnsavedChanges } from '../../hooks/useUnsavedChanges';
 import type { RunAction } from '../../hooks/useAction';
 import * as reviewApi from './api';
+import { deviceNames } from '../models/model';
 import { approved } from './model';
 
 export default function ReviewHeader({
@@ -32,6 +33,7 @@ export default function ReviewHeader({
 }) {
   const batchId = view.batch.album.id;
   const photos = view.batch.photos;
+  const analysis = view.batch.analyzed_with;
   const latestJob = view.jobs[0];
   const approvedCount = photos.filter(approved).length;
   return (
@@ -43,6 +45,15 @@ export default function ReviewHeader({
             {photos.length} photos · {view.batch.roster.athletes?.length ?? 0} roster entries ·{' '}
             {approvedCount} approved
           </p>
+          {canPublish && analysis && (
+            <p>
+              <small>
+                Analyzed with {analysis.setup.person_model}, {analysis.setup.face_model}, and{' '}
+                {analysis.setup.number_model}
+                {analysis.device && ` on ${deviceNames[analysis.device] ?? analysis.device}`}
+              </small>
+            </p>
+          )}
         </div>
         <div className="actions">
           <button disabled={busy} onClick={onEditAlbum}>

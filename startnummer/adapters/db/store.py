@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import Engine, and_, delete, func, or_, select, text
+from sqlalchemy import Engine, and_, delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from startnummer.adapters.db.schema import (
@@ -13,6 +13,7 @@ from startnummer.adapters.db.schema import (
     BlobGarbageRow,
     InstanceRow,
     JobRow,
+    ModelTestRow,
     PhotoRow,
     PublicationRow,
     SettingsRow,
@@ -43,6 +44,22 @@ class Store:
                 session.add(row)
             row.revision, row.document = current + 1, {**previous, **document}
             return row.revision
+
+    def save_analysis(self, owner_id, revision, setup):
+        """Save models and thresholds under their own revision.
+
+        The shared settings revision also guards caption previews, which these don't affect.
+        """
+        with self.transaction(owner_id) as session:
+            _, previous = self.runtime_settings(owner_id, session=session)
+            if previous.get("analysis", {}).get("revision", 0) != revision:
+                raise Conflict("Models and thresholds changed; reload them before saving again")
+            row = session.get(SettingsRow, owner_id)
+            if row is None:
+                row = SettingsRow(owner_id=owner_id, revision=0)
+                session.add(row)
+            row.document = {**previous, "analysis": {"revision": revision + 1, "setup": setup}}
+            return revision + 1
 
     def installation_settings(self, fallback_owner_id=None, *, session=None):
         if session is None:
@@ -169,6 +186,12 @@ class Store:
         batch = self.load(session, owner_id, batch_id, lock=True)
         for table in (PublicationRow, JobRow, PhotoRow):
             session.execute(delete(table).where(table.owner_id == owner_id, table.batch_id == batch_id))
+        # The worker ends a closed test's processes; its counts stay.
+        session.execute(
+            update(ModelTestRow)
+            .where(ModelTestRow.batch_id == batch_id, ModelTestRow.state.in_(["queued", "running", "open"]))
+            .values(state="closed")
+        )
         session.execute(delete(BatchRow).where(BatchRow.owner_id == owner_id, BatchRow.id == batch_id))
         session.flush()
         return [key for key in {p.blob_key for p in batch.photos} if not self.referenced(session, owner_id, key)]

@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, Response
 
 from startnummer.adapters.db.accounts import Account
 from startnummer.adapters.db.login_attempts import LoginThrottled
+from startnummer.adapters.db.model_tests import ModelTestStore
 from startnummer.app.auth import SESSION_SECONDS
 from startnummer.app.contracts import (
     AccountAccess,
@@ -88,6 +89,7 @@ def account_routes(app, authentication, settings, service_for):
     def clear_review(user, *, require_face_cleanup=True):
         service = service_for(user)
         cleared = True
+        ModelTestStore(service.store).close(user.id)
         for batch in service.store.list_batches(user.id):
             try:
                 if not service.cancel_analysis(user.id, batch["id"], require_face_cleanup=require_face_cleanup):

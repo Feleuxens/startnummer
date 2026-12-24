@@ -16,7 +16,8 @@ from startnummer.adapters.blob.filesystem import FilesystemBlobStore
 from startnummer.adapters.db.accounts import AUTH_TABLES, username_key
 from startnummer.adapters.db.schema import Base, InstanceRow, UserRow
 from startnummer.adapters.db.store import Store
-from startnummer.app.contracts import CaptionNames, RuntimeSettings
+from startnummer.app.contracts import AnalysisSettings, CaptionNames, RuntimeSettings
+from startnummer.app.model_tests import ModelTestDocument
 from startnummer.app.operations import RUNTIME_FIELDS
 from startnummer.core.batch import Conflict, WorkflowError, now
 
@@ -171,6 +172,7 @@ def validate_archive(archive):
     tables = document["tables"]
     if manifest["format"] == 1:
         tables.setdefault("sn_gallery_bindings", [])
+    tables.setdefault("sn_model_tests", [])  # Backups from before model tests.
     if set(tables) != {table.name for table in BACKUP_TABLES}:
         raise WorkflowError("Backup schema is incompatible with this version of Startnummer")
     if manifest["batches"] != len(tables["sn_batches"]) or manifest["photos"] != len(tables["sn_photos"]):
@@ -182,18 +184,21 @@ def validate_archive(archive):
                 raise WorkflowError("Backup records have invalid columns or ownership")
     for row in tables["sn_settings"]:
         document = row["document"]
-        if set(document) - (RUNTIME_FIELDS | {"caption_name_overrides", "caption_language"}):
+        if set(document) - (RUNTIME_FIELDS | {"caption_name_overrides", "caption_language", "analysis"}):
             raise WorkflowError("Backup contains unsupported administrator settings")
         try:
             runtime = {key: value for key, value in document.items() if key in RUNTIME_FIELDS}
             if runtime:
                 RuntimeSettings(**runtime)
+            AnalysisSettings.model_validate(document.get("analysis", {}))
             CaptionNames(
                 overrides=document.get("caption_name_overrides", []),
                 caption_language=document.get("caption_language"),
             )
         except ValueError as exc:
             raise WorkflowError("Backup contains invalid caption or administrator settings") from exc
+    for row in tables["sn_model_tests"]:
+        ModelTestDocument.model_validate(row["document"])
     for photo in tables["sn_photos"]:
         name = f"photos/{photo['owner_id']}/{photo['blob_key']}"
         expected = files.get(name)
@@ -283,6 +288,8 @@ def restore(engine, settings, source: Path, *, migrate):
                                     lease_until=None,
                                     error="Restored from backup; explicitly queue analysis to run it again",
                                 )
+                            if table.name == "sn_model_tests" and row["state"] in {"queued", "running", "open"}:
+                                row["state"] = "closed"
                             rows.append(row)
                         if rows:
                             session.execute(table.insert(), rows)

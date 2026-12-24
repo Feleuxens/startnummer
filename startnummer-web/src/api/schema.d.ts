@@ -483,6 +483,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Analysis */
+        get: operations["get_analysis_api_admin_analysis_get"];
+        /** Save Analysis */
+        put: operations["save_analysis_api_admin_analysis_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Model Tests */
+        get: operations["list_model_tests_api_admin_model_tests_get"];
+        put?: never;
+        /** Start Model Test */
+        post: operations["start_model_test_api_admin_model_tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model-tests/{test_id}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate Model Test */
+        post: operations["evaluate_model_test_api_admin_model_tests__test_id__evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model-tests/{test_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep Model Test Result */
+        post: operations["keep_model_test_result_api_admin_model_tests__test_id__keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model-tests/{test_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Model Test */
+        post: operations["close_model_test_api_admin_model_tests__test_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model-tests/{test_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Model Test */
+        delete: operations["delete_model_test_api_admin_model_tests__test_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/integrations/chevereto": {
         parameters: {
             query?: never;
@@ -1237,6 +1341,27 @@ export interface components {
             schema_version: 1;
             record: components["schemas"]["AnalysisRecord"];
         };
+        /** AnalysisOptions */
+        AnalysisOptions: {
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            setup: components["schemas"]["AnalysisSetup-Output"];
+            /** Models */
+            models: components["schemas"]["ModelInfo"][];
+            /** Ranges */
+            ranges: {
+                [key: string]: components["schemas"]["ThresholdRange"];
+            };
+            /** Defaults */
+            defaults: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+        };
         /** AnalysisRecord */
         AnalysisRecord: {
             /**
@@ -1282,6 +1407,83 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * AnalysisRun
+         * @description The models, thresholds, and device behind a batch's latest analysis.
+         */
+        AnalysisRun: {
+            setup: components["schemas"]["AnalysisSetup-Output"];
+            /** Device */
+            device: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+        };
+        /** AnalysisSettings */
+        AnalysisSettings: {
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            setup?: components["schemas"]["AnalysisSetup-Input"];
+        };
+        /** AnalysisSetup */
+        "AnalysisSetup-Input": {
+            /** @default yolo11n-pose */
+            person_model: components["schemas"]["PersonModel"];
+            /** @default buffalo_l */
+            face_model: components["schemas"]["FaceModel"];
+            /** @default ppocrv6-small */
+            number_model: components["schemas"]["NumberModel"];
+            /**
+             * Face Image Size
+             * @default 960
+             * @enum {integer}
+             */
+            face_image_size: 640 | 960 | 1280;
+            /**
+             * Number Image Size
+             * @default 2500
+             */
+            number_image_size: number;
+            thresholds?: components["schemas"]["Thresholds-Input"];
+            /** Saved */
+            saved?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+        };
+        /** AnalysisSetup */
+        "AnalysisSetup-Output": {
+            /** @default yolo11n-pose */
+            person_model: components["schemas"]["PersonModel"];
+            /** @default buffalo_l */
+            face_model: components["schemas"]["FaceModel"];
+            /** @default ppocrv6-small */
+            number_model: components["schemas"]["NumberModel"];
+            /**
+             * Face Image Size
+             * @default 960
+             * @enum {integer}
+             */
+            face_image_size: 640 | 960 | 1280;
+            /**
+             * Number Image Size
+             * @default 2500
+             */
+            number_image_size: number;
+            thresholds: components["schemas"]["Thresholds-Output"];
+            /** Saved */
+            saved: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
         };
         /**
          * Athlete
@@ -1358,6 +1560,11 @@ export interface components {
             /** Qr Code */
             qr_code: string;
         };
+        /**
+         * Backend
+         * @enum {string}
+         */
+        Backend: "auto" | "cpu" | "openvino" | "cuda" | "apple";
         /** Batch */
         Batch: {
             /**
@@ -1371,6 +1578,7 @@ export interface components {
             /** Photos */
             photos: components["schemas"]["Photo"][];
             target: components["schemas"]["PublishTarget"] | null;
+            analyzed_with: components["schemas"]["AnalysisRun"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1717,6 +1925,46 @@ export interface components {
             /** Races */
             races?: components["schemas"]["Race"][];
         };
+        /** EvaluatedPhoto */
+        EvaluatedPhoto: {
+            /** People */
+            people: components["schemas"]["NamedPerson"][];
+            /** Numbers */
+            numbers: string[];
+            /**
+             * Needs Review
+             * @default false
+             */
+            needs_review: boolean;
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /** Correct */
+            correct: number | null;
+            /** Wrong */
+            wrong: number | null;
+            /** Missed */
+            missed: number | null;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+        };
+        /** Evaluation */
+        Evaluation: {
+            /** Setup */
+            setup: number;
+            thresholds: components["schemas"]["Thresholds-Input"];
+        };
+        /** EvaluationResult */
+        EvaluationResult: {
+            score: components["schemas"]["Score"];
+            /** Photos */
+            photos: components["schemas"]["EvaluatedPhoto"][];
+        };
         /** FaceBox */
         FaceBox: {
             /** Subject */
@@ -1724,6 +1972,11 @@ export interface components {
             /** Box */
             box: number[];
         };
+        /**
+         * FaceModel
+         * @enum {string}
+         */
+        FaceModel: "buffalo_l" | "yunet-auraface" | "yunet-sface";
         /** FaceTarget */
         FaceTarget: {
             /**
@@ -2101,11 +2354,156 @@ export interface components {
              */
             club: string;
         };
+        /** ModelInfo */
+        ModelInfo: {
+            /** Id */
+            id: string;
+            task: components["schemas"]["Task"];
+            /** Label */
+            label: string;
+            /** License */
+            license: string;
+            /** Commercial Use */
+            commercial_use: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * ModelRun
+         * @description One model reading the whole album on one device.
+         */
+        ModelRun: {
+            task: components["schemas"]["Task"];
+            /** Model */
+            model: string;
+            device: components["schemas"]["Backend"];
+            /**
+             * State
+             * @default waiting
+             * @enum {string}
+             */
+            state: "waiting" | "running" | "done" | "failed";
+            /** Load Seconds */
+            load_seconds: number | null;
+            /** Ms Per Photo */
+            ms_per_photo: number | null;
+            /** Error */
+            error: string | null;
+        };
+        /** ModelTest */
+        ModelTest: {
+            /** Album Name */
+            album_name: string;
+            /** Photos */
+            photos: number;
+            /** Reference Photos */
+            reference_photos: number;
+            /** Keep Minutes */
+            keep_minutes: number;
+            /**
+             * Phase
+             * @default queued
+             */
+            phase: string;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /** Runs */
+            runs: components["schemas"]["ModelRun"][];
+            /** Setups */
+            setups: components["schemas"]["TestedSetup"][];
+            /** Kept */
+            kept: components["schemas"]["TestedSetup"][];
+            /** Expires At */
+            expires_at: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "open" | "closed" | "failed";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ModelTestOverview */
+        ModelTestOverview: {
+            /** Tests */
+            tests: components["schemas"]["ModelTest"][];
+            /** Devices */
+            devices: components["schemas"]["Backend"][];
+            /** Worker Reachable */
+            worker_reachable: boolean;
+        };
+        /** ModelTestRequest */
+        ModelTestRequest: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Person Models */
+            person_models: components["schemas"]["PersonModel"][];
+            /** Face Models */
+            face_models: components["schemas"]["FaceModel"][];
+            /** Number Models */
+            number_models: components["schemas"]["NumberModel"][];
+            /** Devices */
+            devices: components["schemas"]["Backend"][];
+            /**
+             * Face Image Size
+             * @default 960
+             * @enum {integer}
+             */
+            face_image_size: 640 | 960 | 1280;
+            /**
+             * Number Image Size
+             * @default 2500
+             */
+            number_image_size: number;
+            /**
+             * Keep Minutes
+             * @default 30
+             */
+            keep_minutes: number;
+        };
         /**
          * NameOrder
          * @enum {string}
          */
         NameOrder: "auto" | "surname_first" | "given_first" | "as_written";
+        /** NamedPerson */
+        NamedPerson: {
+            /** Name */
+            name: string;
+            /** Bib */
+            bib: string | null;
+            /** Club */
+            club: string | null;
+        };
+        /**
+         * NumberModel
+         * @enum {string}
+         */
+        NumberModel: "ppocrv6-small" | "ppocrv6-medium";
         /** PasskeyChallenge */
         PasskeyChallenge: {
             /** Ticket */
@@ -2165,6 +2563,11 @@ export interface components {
              */
             password: string;
         };
+        /**
+         * PersonModel
+         * @enum {string}
+         */
+        PersonModel: "yolo11n-pose" | "rtmo-s" | "rtmo-m";
         /** Photo */
         Photo: {
             /**
@@ -2569,6 +2972,49 @@ export interface components {
              */
             max_concurrent_jobs: number;
         };
+        /** Score */
+        Score: {
+            /**
+             * Photos
+             * @default 0
+             */
+            photos: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Needs Review
+             * @default 0
+             */
+            needs_review: number;
+            /**
+             * People Named
+             * @default 0
+             */
+            people_named: number;
+            /**
+             * Reference Photos
+             * @default 0
+             */
+            reference_photos: number;
+            /**
+             * Correct
+             * @default 0
+             */
+            correct: number;
+            /**
+             * Wrong
+             * @default 0
+             */
+            wrong: number;
+            /**
+             * Missed
+             * @default 0
+             */
+            missed: number;
+        };
         /** SecondFactorInfo */
         SecondFactorInfo: {
             /**
@@ -2763,6 +3209,124 @@ export interface components {
             /** Album Title */
             album_title?: string | null;
         };
+        /**
+         * Task
+         * @enum {string}
+         */
+        Task: "people" | "faces" | "numbers";
+        /** TestedSetup */
+        TestedSetup: {
+            device: components["schemas"]["Backend"];
+            setup: components["schemas"]["AnalysisSetup-Output"];
+            score: components["schemas"]["Score"] | null;
+        };
+        /** ThresholdRange */
+        ThresholdRange: {
+            /** Minimum */
+            minimum: number;
+            /** Maximum */
+            maximum: number;
+            /** Default */
+            default: number;
+        };
+        /**
+         * Thresholds
+         * @description What counts as a detection or a match.
+         *
+         *     The lower bounds are also what a model test keeps, so any allowed value can be tried
+         *     without running the models again.
+         */
+        "Thresholds-Input": {
+            /**
+             * Person Confidence
+             * @default 0.25
+             */
+            person_confidence: number;
+            /**
+             * Face Confidence
+             * @default 0.7
+             */
+            face_confidence: number;
+            /**
+             * Face Height
+             * @default 80
+             */
+            face_height: number;
+            /**
+             * Face Similarity
+             * @default 0.45
+             */
+            face_similarity: number;
+            /**
+             * Number Reading
+             * @default 0.5
+             */
+            number_reading: number;
+            /**
+             * Number Confidence
+             * @default 0.8
+             */
+            number_confidence: number;
+            /**
+             * Shirt Similarity
+             * @default 0.55
+             */
+            shirt_similarity: number;
+            /**
+             * Shirt Margin
+             * @default 0.2
+             */
+            shirt_margin: number;
+        };
+        /**
+         * Thresholds
+         * @description What counts as a detection or a match.
+         *
+         *     The lower bounds are also what a model test keeps, so any allowed value can be tried
+         *     without running the models again.
+         */
+        "Thresholds-Output": {
+            /**
+             * Person Confidence
+             * @default 0.25
+             */
+            person_confidence: number;
+            /**
+             * Face Confidence
+             * @default 0.7
+             */
+            face_confidence: number;
+            /**
+             * Face Height
+             * @default 80
+             */
+            face_height: number;
+            /**
+             * Face Similarity
+             * @default 0.45
+             */
+            face_similarity: number;
+            /**
+             * Number Reading
+             * @default 0.5
+             */
+            number_reading: number;
+            /**
+             * Number Confidence
+             * @default 0.8
+             */
+            number_confidence: number;
+            /**
+             * Shirt Similarity
+             * @default 0.55
+             */
+            shirt_similarity: number;
+            /**
+             * Shirt Margin
+             * @default 0.2
+             */
+            shirt_margin: number;
+        };
         /** UserInfo */
         UserInfo: {
             /**
@@ -2814,6 +3378,8 @@ export interface components {
              * @default 0
              */
             active_sessions: number;
+            /** Devices */
+            devices?: components["schemas"]["Backend"][];
         };
         /** WriteResult */
         WriteResult: {
@@ -3737,6 +4303,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuntimeSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis_api_admin_analysis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisOptions"];
+                };
+            };
+        };
+    };
+    save_analysis_api_admin_analysis_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_model_tests_api_admin_model_tests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTestOverview"];
+                };
+            };
+        };
+    };
+    start_model_test_api_admin_model_tests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_model_test_api_admin_model_tests__test_id__evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Evaluation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_model_test_result_api_admin_model_tests__test_id__keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Evaluation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_model_test_api_admin_model_tests__test_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_model_test_api_admin_model_tests__test_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

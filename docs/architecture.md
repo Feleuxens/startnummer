@@ -16,6 +16,8 @@ Dependencies point inward: `app` → `adapters` → `core`. Import-linter checks
 | `app/services.py`                                 | Import, review, and publication use cases                                 |
 | `adapters/db/` and `adapters/blob/`               | Owner-scoped records and original photo bytes                             |
 | `app/worker.py` and `app/inference.py`            | Durable queue, disposable inference, and temporary review sessions        |
+| `core/analysis_setup.py`                          | Selectable models, their licenses, and thresholds                         |
+| `app/model_tests.py`, `app/model_test_worker.py`  | Model comparisons on a saved album                                        |
 | `app/integrations.py` and `adapters/chevereto.py` | Connection snapshots, gallery routing, and Chevereto SQL                  |
 | `adapters/leafshutter.py`                         | Leafshutter API imports and conditional description updates               |
 | `startnummer-web/`                                | Astro/React workspace and review UI                                       |
@@ -112,6 +114,28 @@ thresholds. Process exit releases allocations but does not promise physical
 RAM/VRAM zeroization. See [Operations](operations.md#check-persistent-storage)
 for tmpfs and swap configuration.
 
+### Model tests
+
+A model test is the one exception to discarding embeddings when inference ends. It never
+gives them to the queue worker, the API, or the database:
+
+1. Each selected model runs over the album in its own disposable process, which exits
+   before the next one starts. It uses the lowest allowed thresholds.
+2. It sends detections, embeddings, and shirt colours through a pipe straight to one
+   comparison process, which loads no models.
+3. The comparison process returns names, unmatched numbers, and counts for the thresholds
+   it is asked about. It returns no embeddings or face geometry.
+
+`core/pipeline.py` separates reading photos from deciding who is who, so the comparison
+applies the same rules as a normal analysis. The worker holds at most one test. It ends the
+comparison process at the chosen time, measured by both clocks, or within about a second of the
+test being closed in the database by the administrator, a sign-out, or album deletion.
+Shutdown ends it too, and the parent-lifetime guard covers a worker crash.
+
+`sn_model_tests` keeps the settings, counts, and timings. Results for individual photos
+are shown while the test is open and never saved. Backups include the table; restoring
+closes any test that was active. The counts stay when the album is deleted.
+
 ## Resolve identities conservatively
 
 Caption name overrides are private per-account display rules in the existing
@@ -140,9 +164,21 @@ Review acknowledgements confirm warnings and tentative replacements. They do not
 bypass manual decisions, revisions, or face-session checks. Propagation undo is
 session-only, refuses later edits, and never restores approval.
 
+## Models and thresholds
+
+The administrator's settings document holds one `AnalysisSetup` under its own revision, so
+saving it does not invalidate caption previews. The worker reads it when an album starts and
+saves the setup and device with the batch. Lower bounds of the thresholds are also what a
+model test records; lowering one means tests must keep more detections.
+
+`adapters/models.py` downloads the replacement models from fixed revisions and checks their
+SHA-256. CoreML needs a fixed input size, so Apple uses copies of the ONNX files with that
+size filled in; their weights are unchanged.
+
 ## Protect queue completion
 
 One queue worker dispatches album-wide jobs up to the limit set in Administration.
+A model test takes one of these slots while its models run, after all waiting albums.
 Each active job uses its own disposable inference process. Model initialization
 takes a shared lock because model runtimes can download or compile files into
 the same cache. The worker keeps one owner- and batch-scoped face-session service

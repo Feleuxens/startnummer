@@ -183,6 +183,17 @@ class JobRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ModelTestRow(Base):
+    __tablename__ = "sn_model_tests"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, index=True)
+    # Not a foreign key: the counts remain useful after the album is deleted.
+    batch_id: Mapped[UUID] = mapped_column(Uuid)
+    state: Mapped[str] = mapped_column(String(20), index=True)
+    document: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PublicationRow(Base):
     __tablename__ = "sn_publications"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)

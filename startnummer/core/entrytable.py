@@ -16,6 +16,7 @@ longer number is matched as a partial read.
 
 from collections.abc import Sequence
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 from startnummer.core.enums import Source
 from startnummer.core.interfaces import EntryList
@@ -32,11 +33,12 @@ NAME_SIMILARITY = 0.78  # difflib ratio; OCR reads printed surnames nearly verba
 _MIN_PARTIAL_LENGTH = 2  # single-digit partial reads produce too many candidates
 
 
-def _name_score(hint: str, athlete: Athlete) -> float:
+@lru_cache(maxsize=262144)  # enough for every pair of a 500-person roster
+def _name_score(hint: str, name: str) -> float:
     # Hints are single tokens (usually the surname printed on the bib); compare
     # against every name token and the full name, order-independent.
     hint_cf = hint.casefold()
-    candidates = athlete.name.split() + [athlete.name]
+    candidates = name.split() + [name]
     return max(
         (SequenceMatcher(None, hint_cf, token.casefold()).ratio() for token in candidates),
         default=0.0,
@@ -48,7 +50,7 @@ def _best_name_match(hints: Sequence[str], athletes: Sequence[Athlete]) -> tuple
     scored: dict[int, tuple[float, str]] = {}
     for index, athlete in enumerate(athletes):
         for hint in hints:
-            score = _name_score(hint, athlete)
+            score = _name_score(hint, athlete.name)
             if score >= NAME_SIMILARITY and score > scored.get(index, (0.0, ""))[0]:
                 scored[index] = (score, hint)
     if len(scored) != 1:

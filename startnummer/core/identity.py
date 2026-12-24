@@ -1,21 +1,25 @@
 """Cluster subjects by face similarity for within-album bib propagation.
 
-Uses cosine similarity and greedy single-link merging, subject to cannot-link
-constraints. Embeddings use plain Python sequences to keep NumPy out of core.
+Uses cosine similarity and greedy single-link merging, and keeps people apart who
+cannot be the same. Embeddings use plain Python sequences to keep NumPy out of core.
 """
 
 import math
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from typing import NamedTuple
 
+from startnummer.core.analysis_setup import DEFAULT_THRESHOLDS
 from startnummer.core.types import Embedding
-
-DEFAULT_MIN_SIMILARITY = 0.45  # placeholder; calibrate against bib-labeled pairs
 
 
 class FaceItem(NamedTuple):
     key: Hashable  # caller-defined identity, e.g. (record_index, subject_index)
+    photo: Hashable
     embeddings: Sequence[Embedding]  # one subject may carry several face reads
+
+
+SimilarPair = tuple[float, int, int]  # similarity and the positions of two items
+PairFinder = Callable[[Sequence[FaceItem], float], list[SimilarPair]]
 
 
 def cosine_similarity(a: Embedding, b: Embedding) -> float:
@@ -32,23 +36,33 @@ def _best_similarity(a: FaceItem, b: FaceItem) -> float:
     )
 
 
+def similar_pairs(items: Sequence[FaceItem], min_similarity: float) -> list[SimilarPair]:
+    return [
+        (similarity, i, j)
+        for i in range(len(items))
+        for j in range(i + 1, len(items))
+        if (similarity := _best_similarity(items[i], items[j])) >= min_similarity
+    ]
+
+
 def cluster_faces(
     items: Sequence[FaceItem],
     *,
-    min_similarity: float = DEFAULT_MIN_SIMILARITY,
-    cannot_link: Iterable[tuple[Hashable, Hashable]] = (),
+    min_similarity: float = DEFAULT_THRESHOLDS.face_similarity,
+    numbers: Mapping[Hashable, str] | None = None,
+    exclude: Callable[[str, str], bool] = str.__ne__,
+    pairs: PairFinder = similar_pairs,
 ) -> list[list[Hashable]]:
     """Groups items by face similarity; singletons included.
 
-    cannot_link pairs (by key) are never placed in the same cluster; unknown
-    keys in a pair are ignored. Greedy merge by descending similarity, so when
-    a face is similar to two mutually-exclusive identities it joins the closer.
+    Two people in the same photo are never grouped, nor are items whose numbers exclude
+    each other. Greedy merge by descending similarity, so when a face is similar to two
+    mutually-exclusive identities it joins the closer.
     """
-    index = {item.key: i for i, item in enumerate(items)}
-    forbidden = {frozenset((index[a], index[b])) for a, b in cannot_link if a in index and b in index and a != b}
-
+    numbers = numbers or {}
     parent = list(range(len(items)))
-    members: dict[int, set[int]] = {i: {i} for i in range(len(items))}
+    photos = [{item.photo} for item in items]
+    worn = [{numbers[item.key]} if item.key in numbers else set() for item in items]
 
     def find(i: int) -> int:
         while parent[i] != i:
@@ -56,22 +70,15 @@ def cluster_faces(
             i = parent[i]
         return i
 
-    candidates = [
-        (similarity, i, j)
-        for i in range(len(items))
-        for j in range(i + 1, len(items))
-        if (similarity := _best_similarity(items[i], items[j])) >= min_similarity
-    ]
-    candidates.sort(reverse=True)
-
-    for _, i, j in candidates:
+    for _, i, j in sorted(pairs(items, min_similarity), reverse=True):
         ri, rj = find(i), find(j)
-        if ri == rj:
+        if ri == rj or not photos[ri].isdisjoint(photos[rj]):
             continue
-        if any(frozenset((a, b)) in forbidden for a in members[ri] for b in members[rj]):
+        if any(exclude(a, b) for a in worn[ri] for b in worn[rj]):
             continue
         parent[rj] = ri
-        members[ri] |= members.pop(rj)
+        photos[ri] |= photos[rj]
+        worn[ri] |= worn[rj]
 
     groups: dict[int, list[Hashable]] = {}
     for i, item in enumerate(items):

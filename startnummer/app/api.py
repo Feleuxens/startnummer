@@ -22,6 +22,8 @@ from startnummer.app.contracts import (
     AddPerson,
     Administration,
     AlbumSettings,
+    AnalysisOptions,
+    AnalysisSettings,
     BatchSummary,
     BatchView,
     CaptionNames,
@@ -52,8 +54,18 @@ from startnummer.app.contracts import (
     TargetChoice,
 )
 from startnummer.app.integrations import Galleries, Integrations, LeafshutterIntegrations
+from startnummer.app.model_tests import (
+    Evaluation,
+    EvaluationResult,
+    HttpOpenTest,
+    ModelTest,
+    ModelTestOverview,
+    ModelTestRequest,
+    ModelTests,
+)
 from startnummer.app.operations import (
     administration,
+    analysis_options,
     database_healthy,
     effective_settings,
     runtime_settings,
@@ -79,6 +91,7 @@ def create_app(
     fetch=None,
     integration_factory=None,
     leafshutter_factory=None,
+    open_test=None,
 ):
     settings = settings or Settings.from_env()
     store = store or Store(create_engine(settings.database_url, pool_pre_ping=True))
@@ -202,6 +215,42 @@ def create_app(
     def update_settings(body: RuntimeSettings, user: Admin):
         store.save_settings(user.id, body.revision, body.model_dump(exclude={"revision"}, exclude_unset=True))
         return runtime_settings(store, settings, owner_id=user.id)
+
+    @app.get("/api/admin/analysis", response_model=AnalysisOptions)
+    def get_analysis(user: Admin):
+        return analysis_options(store, user.id)
+
+    @app.put("/api/admin/analysis", response_model=AnalysisOptions)
+    def save_analysis(body: AnalysisSettings, user: Admin):
+        store.save_analysis(user.id, body.revision, body.setup.model_dump(mode="json"))
+        return analysis_options(store, user.id)
+
+    model_tests = ModelTests(store, settings, open_test or HttpOpenTest(settings.worker_url, settings.worker_secret))
+
+    @app.get("/api/admin/model-tests", response_model=ModelTestOverview)
+    def list_model_tests(user: Admin):
+        return model_tests.overview(user.id)
+
+    @app.post("/api/admin/model-tests", response_model=ModelTest)
+    def start_model_test(body: ModelTestRequest, user: Admin):
+        return model_tests.start(user.id, body)
+
+    @app.post("/api/admin/model-tests/{test_id}/evaluate", response_model=EvaluationResult)
+    def evaluate_model_test(test_id: UUID, body: Evaluation, user: Admin):
+        return model_tests.evaluate(user.id, test_id, body)
+
+    @app.post("/api/admin/model-tests/{test_id}/keep", response_model=ModelTest)
+    def keep_model_test_result(test_id: UUID, body: Evaluation, user: Admin):
+        return model_tests.keep(user.id, test_id, body)
+
+    @app.post("/api/admin/model-tests/{test_id}/close", response_model=ModelTest)
+    def close_model_test(test_id: UUID, user: Admin):
+        return model_tests.close(user.id, test_id)
+
+    @app.delete("/api/admin/model-tests/{test_id}")
+    def delete_model_test(test_id: UUID, user: Admin) -> dict:
+        model_tests.delete(user.id, test_id)
+        return {"deleted": True}
 
     @app.get("/api/admin/integrations/chevereto", response_model=IntegrationStatus)
     def integration_status(user: Admin):

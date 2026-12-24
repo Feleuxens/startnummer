@@ -130,6 +130,28 @@ def _bib_cost(person: PersonDetection, center: tuple[float, float]) -> float:
     return hypot((center[0] - anchor_x) / width, (center[1] - anchor_y) / height) * _FALLBACK_FACTOR
 
 
+_DUPLICATE_IOU = 0.5  # two detections overlapping this much are the same face
+
+
+def _overlap(a: BoundingBox, b: BoundingBox) -> float:
+    width, height = min(a.x2, b.x2) - max(a.x1, b.x1), min(a.y2, b.y2) - max(a.y1, b.y1)
+    inter = max(width, 0) * max(height, 0)
+    if inter == 0:
+        return 0.0
+    return inter / ((a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - inter)
+
+
+def select_faces(faces: Sequence[FaceDetection], min_confidence: float, min_height: int) -> list[FaceDetection]:
+    """Drop doubtful faces, small ones in the background, and second detections of one face."""
+    kept: list[FaceDetection] = []
+    for face in sorted(faces, key=lambda face: face.confidence, reverse=True):
+        if face.confidence < min_confidence or face.box.y2 - face.box.y1 < min_height:
+            continue
+        if not any(_overlap(face.box, other.box) >= _DUPLICATE_IOU for other in kept):
+            kept.append(face)
+    return kept
+
+
 def group_subjects(
     persons: Sequence[PersonDetection],
     bibs: Sequence[BibRead],

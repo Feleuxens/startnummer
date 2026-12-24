@@ -14,6 +14,7 @@ import SavedAlbums from './SavedAlbums';
 import AppShell from './AppShell';
 import type { Screen } from './AppShell';
 import Administration from './Administration';
+import ModelTests from '../features/models/ModelTests';
 import BatchReview from '../features/review/BatchReview';
 import type { ReviewInput, ReviewStatus } from '../features/review/BatchReview';
 
@@ -273,6 +274,15 @@ export default function Workspace() {
         setNotice('');
         window.location.hash = '';
       }}
+      onTests={() =>
+        void action(async () => {
+          if (!changes.confirmLeave('Leave without saving changes?')) return;
+          changes.setDirty(false);
+          await listAlbums();
+          setScreen('tests');
+          window.location.hash = '';
+        })
+      }
       onSignOut={() =>
         void action(async () => {
           if (!changes.confirmLeave('Sign out without saving caption changes?')) return;
@@ -323,6 +333,7 @@ export default function Workspace() {
               }}
             />
           )}
+          {screen === 'tests' && session.is_admin && <ModelTests albums={albums} />}
           {screen === 'new' && (
             <ImportBatch
               busy={busy}

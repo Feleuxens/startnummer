@@ -118,6 +118,7 @@ OpenVINO, then CPU. Use an explicit value while checking accelerator availabilit
 The default `apple` backend uses FP16 CoreML pose weights. Face models and OCR
 request CoreML's `CPUAndNeuralEngine` mode. CoreML may place unsupported operations
 on CPU; actual operation placement and performance need checking on the Mac.
+RTMO, a [selectable pose model](models.md), may also use the GPU.
 The pose loader rejects a whole-model CPU-only fallback.
 
 To use the Apple GPU for pose inference, set this in `.env` before starting:
@@ -141,8 +142,13 @@ It contains no album photos or extracted face data. See
 
 ## Hardware verification
 
+On an M5 Pro with macOS 27.3, every selectable model ran through CoreML on public sample
+images with the same detections as on the CPU. Whether the Neural Engine or the GPU did
+the work was not measured. OpenVINO and CUDA have not been checked with the RTMO, YuNet,
+AuraFace, and SFace models.
+
 Linux CPU and Intel checks have passed on generated images, including a synthetic
 OpenVINO/CPU recognition comparison. NVIDIA library/image checks and Apple model
 conversion checks have also passed. Native CUDA execution on the RTX 4070 Super
-and Neural Engine execution on the M5 Pro still need target-hardware checks.
+and Neural Engine placement on the M5 Pro still need target-hardware checks.
 These checks do not establish recognition accuracy or an album speedup.

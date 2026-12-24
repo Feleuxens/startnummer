@@ -4,6 +4,7 @@ import type { components } from '../api/schema';
 import { api, message, unwrap } from '../api/client';
 import UserManagement from '../features/accounts/UserManagement';
 import CheveretoIntegration from '../features/integrations/CheveretoIntegration';
+import AnalysisSettings from '../features/models/AnalysisSettings';
 import LeafshutterIntegration from '../features/integrations/LeafshutterIntegration';
 
 type Schema = components['schemas'];
@@ -34,6 +35,7 @@ export default function Administration({
   const cheveretoDirty = useRef(false);
   const leafshutterDirty = useRef(false);
   const accountsDirty = useRef(false);
+  const analysisDirty = useRef(false);
   const alive = useRef(true);
   async function refresh() {
     try {
@@ -75,7 +77,7 @@ export default function Administration({
       );
       if (!alive.current) return;
       dirty.current = false;
-      onDirty(integrationDirty.current || accountsDirty.current);
+      onDirty(integrationDirty.current || accountsDirty.current || analysisDirty.current);
       setForm(editable(saved));
       setNotice('Settings saved.');
       await refresh();
@@ -144,7 +146,7 @@ export default function Administration({
           <UserManagement
             onDirty={(value) => {
               accountsDirty.current = value;
-              onDirty(dirty.current || integrationDirty.current || value);
+              onDirty(dirty.current || integrationDirty.current || analysisDirty.current || value);
             }}
           />
           <section aria-labelledby="integrations-title">
@@ -153,7 +155,12 @@ export default function Administration({
               onDirty={(value) => {
                 cheveretoDirty.current = value;
                 integrationDirty.current = value || leafshutterDirty.current;
-                onDirty(dirty.current || accountsDirty.current || integrationDirty.current);
+                onDirty(
+                  dirty.current ||
+                    accountsDirty.current ||
+                    analysisDirty.current ||
+                    integrationDirty.current,
+                );
               }}
               onChanged={onIntegrationChange}
             />
@@ -161,7 +168,12 @@ export default function Administration({
               onDirty={(value) => {
                 leafshutterDirty.current = value;
                 integrationDirty.current = value || cheveretoDirty.current;
-                onDirty(dirty.current || accountsDirty.current || integrationDirty.current);
+                onDirty(
+                  dirty.current ||
+                    accountsDirty.current ||
+                    analysisDirty.current ||
+                    integrationDirty.current,
+                );
               }}
               onChanged={onIntegrationChange}
             />
@@ -257,7 +269,9 @@ export default function Administration({
                     )
                       return;
                     dirty.current = false;
-                    onDirty(integrationDirty.current || accountsDirty.current);
+                    onDirty(
+                      integrationDirty.current || accountsDirty.current || analysisDirty.current,
+                    );
                     setError('');
                     void refresh();
                   }}
@@ -267,6 +281,12 @@ export default function Administration({
               </fieldset>
             </form>
           </section>
+          <AnalysisSettings
+            onDirty={(value) => {
+              analysisDirty.current = value;
+              onDirty(dirty.current || integrationDirty.current || accountsDirty.current || value);
+            }}
+          />
           <section aria-labelledby="maintenance-title">
             <h2 id="maintenance-title">Backups and maintenance</h2>
             <p>

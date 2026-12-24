@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from startnummer.core.analysis_setup import AnalysisSetup
 from startnummer.core.enums import Status
 from startnummer.core.interfaces import EntryList
 from startnummer.core.record import Album, AnalysisRecord
@@ -233,6 +234,15 @@ class Photo(BaseModel):
         self.approved_revision = None
 
 
+class AnalysisRun(BaseModel):
+    """The models, thresholds, and device behind a batch's latest analysis."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+    setup: AnalysisSetup
+    device: str | None = None
+    finished_at: datetime = Field(default_factory=now)
+
+
 class Batch(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
     schema_version: Literal[1] = 1
@@ -241,6 +251,8 @@ class Batch(BaseModel):
     photos: list[Photo]
     # None until a gallery is chosen, for example for uploaded photos.
     target: PublishTarget | None = None
+    # None before the first analysis, and for analyses from before this was recorded.
+    analyzed_with: AnalysisRun | None = None
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
 

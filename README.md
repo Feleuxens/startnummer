@@ -33,6 +33,7 @@ through CoreML and the Neural Engine.
 - Review and approve captions before replacing gallery descriptions.
 - Publish an album to another gallery, such as a Chevereto album or uploaded
   photos to Leafshutter.
+- Choose the recognition models, and compare models and thresholds on your own album.
 - Keep private workspaces for several users and invite new accounts.
 
 Gallery access is administrator-managed. Other users can upload, analyze, and
@@ -53,6 +54,7 @@ does not match them to existing images by filename.
 | Check status, change limits, or update        | [Operations](docs/operations.md)       |
 | Back up or recover saved work                 | [Backups](docs/backups.md)             |
 | Choose an accelerator or install natively     | [Device profiles](docs/devices.md)     |
+| Choose or compare models and thresholds       | [Models](docs/models.md)               |
 | Choose an image tag or publish a release      | [Container releases](docs/releases.md) |
 | Run the app locally and contribute            | [Development](docs/development.md)     |
 | Understand persistence and face-data handling | [Architecture](docs/architecture.md)   |

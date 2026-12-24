@@ -8,6 +8,7 @@ Create a separate archive for each account, and keep copies away from the server
 | Photos, roster, and analysis                     | Temporary face data and model weights                  |
 | Names, reviewed captions, and approvals          | Password hashes, two-factor methods, and sessions      |
 | Jobs and publication history                     | Invitations, account policies, and gallery credentials |
+| Settings, counts, and timings of model tests     | Results of an open model test                          |
 | Account username and original owner UUID         | Environment files and encryption keys                  |
 | That account's saved limits and gallery identity | Chevereto's database and images                        |
 

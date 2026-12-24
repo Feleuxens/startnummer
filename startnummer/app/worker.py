@@ -18,12 +18,14 @@ from sqlalchemy import create_engine
 from startnummer.adapters.blob.filesystem import FilesystemBlobStore
 from startnummer.adapters.db.store import Store
 from startnummer.adapters.face.sessions import FaceSessions
-from startnummer.adapters.runtime import Backend, BackendUnavailable
+from startnummer.adapters.runtime import Backend, BackendUnavailable, available_backends
 from startnummer.app.captions import album_caption_overrides, caption_overrides
 from startnummer.app.inference import InlineAnalyzer, ProcessAnalyzer
+from startnummer.app.model_test_worker import ModelTestRunner
+from startnummer.app.operations import analysis_setup
 from startnummer.app.services import Services, run
 from startnummer.app.settings import DEFAULT_MAX_CONCURRENT_JOBS
-from startnummer.core.batch import AnalysisDocument, Conflict, Job, WorkflowError
+from startnummer.core.batch import AnalysisDocument, AnalysisRun, Conflict, Job, WorkflowError
 from startnummer.core.enums import Status
 from startnummer.core.record import AnalysisRecord
 from startnummer.core.sports import get
@@ -42,6 +44,7 @@ class Worker:
         *,
         analyzer=None,
         stopped=None,
+        tests=None,
     ):
         self.store, self.blobs, self.sessions = store, blobs, sessions
         if analyzer is not None and any(adapter is not None for adapter in (detector, ocr, faces)):
@@ -50,6 +53,7 @@ class Worker:
             raise ValueError("Provide an analyzer or detector/OCR adapters")
         self.analyzer = analyzer if analyzer is not None else InlineAnalyzer(detector, ocr, faces)
         self.lease_seconds = lease_seconds
+        self.tests = tests
         self.stopped = stopped if stopped is not None else threading.Event()
         self._active = 0
         self._active_lock = threading.Lock()
@@ -60,10 +64,15 @@ class Worker:
             return "busy" if self._active else "idle"
 
     def run_once(self) -> bool:
+        if self.tests is not None:
+            self.tests.check()
         job = self.store.claim(self.lease_seconds)
         if job is None:
             self.sessions.expire()
-            return False
+            test = self.tests.claim() if self.tests is not None else None
+            if test is not None:
+                self._run_test(test)
+            return test is not None
         self._run_job(job)
         return True
 
@@ -71,22 +80,29 @@ class Worker:
         running = []
         failures = SimpleQueue()
 
-        def process(job):
+        def process(work, item):
             try:
-                self._run_job(job)
+                work(item)
             except BaseException as exc:
                 failures.put(exc)
                 self.stopped.set()
 
+        if self.tests is not None:
+            self.tests.records.close_abandoned()
         try:
             while not self.stopped.is_set():
+                if self.tests is not None:
+                    self.tests.check()
                 running = [thread for thread in running if thread.is_alive()]
                 _, settings = self.store.installation_settings()
                 limit = settings.get("max_concurrent_jobs", DEFAULT_MAX_CONCURRENT_JOBS)
                 if len(running) < limit and not self.stopped.is_set():
-                    job = self.store.claim(self.lease_seconds)
-                    if job is not None:
-                        thread = threading.Thread(target=process, args=(job,))
+                    work, item = self._run_job, self.store.claim(self.lease_seconds)
+                    if item is None and self.tests is not None:
+                        # Albums go first. A test takes a slot only while its models run.
+                        work, item = self._run_test, self.tests.claim()
+                    if item is not None:
+                        thread = threading.Thread(target=process, args=(work, item))
                         thread.start()
                         running.append(thread)
                         continue
@@ -95,8 +111,19 @@ class Worker:
             self.stopped.set()
             for thread in running:
                 thread.join()
+            if self.tests is not None:
+                self.tests.shut()
         if not failures.empty():
             raise failures.get_nowait()
+
+    def _run_test(self, test):
+        with self._active_lock:
+            self._active += 1
+        try:
+            self.tests.run(test, self.stopped)
+        finally:
+            with self._active_lock:
+                self._active -= 1
 
     def _run_job(self, job):
         stopped = threading.Event()
@@ -136,6 +163,8 @@ class Worker:
     def _execute(self, job: Job, progress, lost):
         batch = self.store.get(job.owner_id, job.batch_id)
         _, names = caption_overrides(self.store, job.owner_id)
+        # Later changes in Administration apply to the next album.
+        setup = analysis_setup(self.store, job.owner_id).setup
         results, geometry = {}, {}
         with TemporaryDirectory(prefix="startnummer-worker-") as directory:
             paths, staged = [], []
@@ -175,6 +204,7 @@ class Worker:
                 paths,
                 entry_list=batch.roster if batch.roster.athletes else None,
                 on_progress=on_progress,
+                setup=setup,
             )
             geometry = {
                 str(staged[index].id): [face.model_dump(mode="json") for face in values]
@@ -190,6 +220,7 @@ class Worker:
         _, options = self.store.installation_settings(job.owner_id)
 
         def merge(current):
+            current.analyzed_with = AnalysisRun(setup=setup.model_copy(update={"saved": {}}), device=output.backend)
             retained = Services.merge_analysis(current, results, album_caption_overrides(current.album, names))
             for photo_id in retained:
                 # A retained manual layout may not align with fresh detections.
@@ -203,7 +234,9 @@ class Worker:
         self.store.complete(job, merge)
 
 
-def session_server(sessions: FaceSessions, secret: str, port: int, *, state=None, host="127.0.0.1"):
+def session_server(sessions: FaceSessions, secret: str, port: int, *, state=None, host="127.0.0.1", tests=None):
+    devices = available_backends()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass  # Never log transient face payloads or authorization headers.
@@ -222,7 +255,13 @@ def session_server(sessions: FaceSessions, secret: str, port: int, *, state=None
                 self.send_error(401)
                 return
             if self.path == "/health" and self.command == "GET":
-                data = json.dumps({"state": state() if state else "idle", "active_sessions": sessions.count()}).encode()
+                data = json.dumps(
+                    {
+                        "state": state() if state else "idle",
+                        "active_sessions": sessions.count(),
+                        "devices": devices if tests is not None else [],
+                    }
+                ).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
@@ -231,6 +270,9 @@ def session_server(sessions: FaceSessions, secret: str, port: int, *, state=None
                 self.wfile.write(data)
                 return
             parts = self.path.split("/")
+            if edit and tests is not None and len(parts) == 4 and parts[1] == "model-tests":
+                self.reply(*self.evaluate(parts))
+                return
             try:
                 if len(parts) != 4 or parts[1] != "sessions":
                     raise ValueError
@@ -244,10 +286,7 @@ def session_server(sessions: FaceSessions, secret: str, port: int, *, state=None
             result = sessions.get(owner, batch)
             if edit:
                 try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if not 0 < length <= 10 * 1024 * 1024:
-                        raise ValueError
-                    payload = json.loads(self.rfile.read(length))
+                    payload = self.payload(10 * 1024 * 1024)
                     session_id = payload["session_id"]
                     if payload["action"] == "remember":
                         result = {"undo_id": sessions.remember(owner, batch, session_id, payload["changes"])}
@@ -263,6 +302,24 @@ def session_server(sessions: FaceSessions, secret: str, port: int, *, state=None
                     status, result = 409, {"detail": str(exc)}
                 except (ValueError, KeyError, TypeError):
                     status, result = 400, {"detail": "Invalid face-session request"}
+            self.reply(status, result)
+
+        def evaluate(self, parts):
+            try:
+                payload = self.payload(64 * 1024)
+                return 200, tests.evaluate(UUID(parts[2]), UUID(parts[3]), payload["setup"], payload["thresholds"])
+            except WorkflowError as exc:
+                return 409, {"detail": str(exc)}
+            except (ValueError, KeyError, TypeError):
+                return 400, {"detail": "Invalid model-test request"}
+
+        def payload(self, limit):
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= limit:
+                raise ValueError
+            return json.loads(self.rfile.read(length))
+
+        def reply(self, status, result):
             data = json.dumps(result).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -310,12 +367,15 @@ def main():
         raise ValueError("Worker secret must contain at least 32 characters")
     sessions = FaceSessions(int(os.environ.get("STARTNUMMER_FACE_SESSION_TTL", "3600")))
     stopped = threading.Event()
+    # An open test would end with a one-off worker, so only the running service takes them.
+    tests = None if args.once else ModelTestRunner(store, blobs, args.cache_mb, not args.no_faces)
     worker = Worker(
         store,
         blobs,
         sessions,
         analyzer=ProcessAnalyzer(args.cache_mb, not args.no_faces, backend=args.backend),
         stopped=stopped,
+        tests=tests,
     )
     server = session_server(
         sessions,
@@ -323,6 +383,7 @@ def main():
         int(os.environ.get("STARTNUMMER_WORKER_PORT", "8766")),
         state=lambda: worker.state,
         host=os.environ.get("STARTNUMMER_WORKER_HOST", "127.0.0.1"),
+        tests=tests,
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())

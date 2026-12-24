@@ -8,7 +8,9 @@ Shirt descriptions are transient, like face embeddings.
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from math import sqrt
+from typing import NamedTuple
 
+from startnummer.core.analysis_setup import DEFAULT_THRESHOLDS
 from startnummer.core.entrytable import ATHLETE_AUTO, EXACT, EXACT_NAME_CONFIRMED, PARTIAL_UNIQUE, may_be_cut_off
 from startnummer.core.enums import Source
 from startnummer.core.interfaces import EntryList
@@ -21,9 +23,15 @@ SHIRT_COLOUR = 0.8  # enough for a caption suggestion; the photo still needs rev
 
 # Placeholders until tuned against real matches.
 _MIN_PLAYERS = 3  # differently numbered players needed to learn a team's shirt
-_MIN_SIMILARITY = 0.55
-_MIN_MARGIN = 0.2
 _MAX_WRONG = 0.1  # share of known players the colours may misjudge
+
+
+class ColourLimits(NamedTuple):
+    similarity: float = DEFAULT_THRESHOLDS.shirt_similarity  # to the team's typical shirt
+    margin: float = DEFAULT_THRESHOLDS.shirt_margin  # over the other team's
+
+
+_DEFAULT_LIMITS = ColourLimits()
 
 
 @dataclass
@@ -52,23 +60,25 @@ def _mean(shirts: Sequence[Shirt]) -> Shirt:
     return [value / length for value in total] if length else total
 
 
-def _team_shirt(players: Sequence[Shirt]) -> Shirt | None:
+def _team_shirt(players: Sequence[Shirt], limits: ColourLimits) -> Shirt | None:
     """The shirt most players share, leaving out the goalkeepers' different one."""
     if not players:
         return None
     typical = max(players, key=lambda shirt: sum(_similarity(shirt, other) for other in players))
-    alike = [shirt for shirt in players if _similarity(shirt, typical) >= _MIN_SIMILARITY]
+    alike = [shirt for shirt in players if _similarity(shirt, typical) >= limits.similarity]
     return _mean(alike) if len(alike) >= _MIN_PLAYERS else None
 
 
-def _closest(shirt: Shirt, teams: Mapping[str, Shirt]) -> str | None:
+def _closest(shirt: Shirt, teams: Mapping[str, Shirt], limits: ColourLimits) -> str | None:
     ranked = sorted(((_similarity(shirt, team), name) for name, team in teams.items()), reverse=True)
-    if ranked[0][0] < _MIN_SIMILARITY or ranked[0][0] - ranked[1][0] < _MIN_MARGIN:
+    if ranked[0][0] < limits.similarity or ranked[0][0] - ranked[1][0] < limits.margin:
         return None
     return ranked[0][1]
 
 
-def learn_team_shirts(subjects: Sequence[TeamSubject], entries: EntryList) -> dict[str, Shirt]:
+def learn_team_shirts(
+    subjects: Sequence[TeamSubject], entries: EntryList, limits: ColourLimits = _DEFAULT_LIMITS
+) -> dict[str, Shirt]:
     """Both teams' shirts, from players whose number only one team uses; empty if unreliable."""
     worn: dict[str, dict[str, list[Shirt]]] = {a.club: {} for a in entries.athletes if a.club}
     for item in subjects:
@@ -81,15 +91,15 @@ def learn_team_shirts(subjects: Sequence[TeamSubject], entries: EntryList) -> di
         return {}
     # Average per player first, so one often photographed player does not decide.
     players = {club: [_mean(shirts) for shirts in numbers.values()] for club, numbers in worn.items()}
-    teams = {club: shirt for club, shirts in players.items() if (shirt := _team_shirt(shirts)) is not None}
+    teams = {club: shirt for club, shirts in players.items() if (shirt := _team_shirt(shirts, limits)) is not None}
     if len(teams) != 2:
         return {}
     # Similar kits or poor light: known players must be told apart first.
     judged = wrong = 0
     for club, shirts in players.items():
         for index, shirt in enumerate(shirts):
-            own = _team_shirt(shirts[:index] + shirts[index + 1 :])
-            closest = _closest(shirt, teams | {club: own}) if own is not None else _closest(shirt, teams)
+            own = _team_shirt(shirts[:index] + shirts[index + 1 :], limits)
+            closest = _closest(shirt, teams | {club: own} if own is not None else teams, limits)
             judged += closest is not None
             wrong += closest not in (None, club)
     return teams if judged and wrong / judged <= _MAX_WRONG else {}
@@ -112,14 +122,17 @@ def _named(members: Sequence[TeamSubject]) -> list[Athlete]:
 
 
 def resolve_teams(
-    subjects: Mapping[Hashable, TeamSubject], groups: Sequence[Sequence[Hashable]], entries: EntryList
+    subjects: Mapping[Hashable, TeamSubject],
+    groups: Sequence[Sequence[Hashable]],
+    entries: EntryList,
+    limits: ColourLimits = _DEFAULT_LIMITS,
 ) -> set[Hashable]:
     """Match each face group to one player; returns the subjects decided by shirt colour.
 
     Subjects without a face count as groups of one. Groups that still fit several players
     keep their number and stay unmatched for review.
     """
-    teams = learn_team_shirts(list(subjects.values()), entries)
+    teams = learn_team_shirts(list(subjects.values()), entries, limits)
     grouped = {key for group in groups for key in group}
     by_colour: set[Hashable] = set()
     for group in [*groups, *([key] for key in subjects if key not in grouped)]:
@@ -136,7 +149,7 @@ def resolve_teams(
             candidates = [athlete for athlete in candidates if athlete.same_person(named[0])]
         colour = False
         if len(candidates) > 1 and teams:
-            votes = {_closest(m.shirt, teams) for m in members.values() if m.shirt is not None} - {None}
+            votes = {_closest(m.shirt, teams, limits) for m in members.values() if m.shirt is not None} - {None}
             if len(votes) == 1:
                 club = votes.pop()
                 same_club = [athlete for athlete in candidates if athlete.club == club]

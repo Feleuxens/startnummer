@@ -6,7 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, field_validator, model_validator
 
+from startnummer.adapters.runtime import Backend
 from startnummer.app.settings import DEFAULT_MAX_CONCURRENT_JOBS
+from startnummer.core.analysis_setup import AnalysisSetup, ModelInfo
 from startnummer.core.batch import Batch, DescriptionWrite, Job, Publication
 from startnummer.core.description import caption_name_key
 from startnummer.core.enums import Lang, Sport
@@ -326,6 +328,25 @@ class RuntimeSettings(Input):
         return self
 
 
+class AnalysisSettings(Input):
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
+    revision: int = Field(default=0, ge=0)
+    setup: AnalysisSetup = Field(default_factory=AnalysisSetup)
+
+
+class ThresholdRange(BaseModel):
+    minimum: float
+    maximum: float
+    default: float
+
+
+class AnalysisOptions(AnalysisSettings):
+    models: list[ModelInfo]
+    ranges: dict[str, ThresholdRange]
+    # Untested starting points for each model's own thresholds.
+    defaults: dict[str, dict[str, float]]
+
+
 class CaptionNames(Input):
     revision: int = Field(default=0, ge=0)
     overrides: list[CaptionNameOverride] = Field(default_factory=list, max_length=1000)
@@ -376,6 +397,8 @@ class WorkerHealth(BaseModel):
     reachable: bool
     state: Literal["starting", "idle", "busy", "unavailable"]
     active_sessions: int = 0
+    # Where this worker can run models; empty for a worker from before model tests.
+    devices: list[Backend] = Field(default_factory=list)
 
 
 class Administration(BaseModel):

@@ -11,7 +11,7 @@ from startnummer.core.sports.running import RunningEvent, race_label
 DEFAULT_MIN_CONFIDENCE = 0.8
 
 
-def _named_athletes(subjects: list[Subject], min_confidence: float) -> list[Athlete]:
+def named_athletes(subjects: list[Subject], min_confidence: float = DEFAULT_MIN_CONFIDENCE) -> list[Athlete]:
     athletes: list[Athlete] = []
     for subject in subjects:
         if subject.excluded_from_caption:
@@ -89,7 +89,7 @@ def build_description(
     Omit unknown disciplines. Return None when no included athlete meets the confidence
     threshold; manually assigned athletes are included regardless of confidence.
     """
-    athletes = _named_athletes(record.subjects, min_confidence)
+    athletes = named_athletes(record.subjects, min_confidence)
     if not athletes:
         return None
 
