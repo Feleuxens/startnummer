@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "startnummer"
 version = "0.1.1"
-description = "Automatic tagging and description of track-and-field photos by bib number and face."
+description = "Automatic tagging and description of sports photos by bib number and face."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
@@ -31,6 +31,7 @@ api = [
     "httpx==0.28.1",
     "xxhash==3.8.1",
     "beautifulsoup4==4.15.0",
+    "pypdfium2==5.10.1",
     "pillow==12.3.0",
     "pymysql==1.2.0",
     "python-multipart>=0.0.20,<1",

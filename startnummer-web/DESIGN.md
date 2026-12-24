@@ -64,6 +64,10 @@ field **Race**. Show the placing option only when a named person has one, beside
 published rank and category, and leave it off by default. Imported races show
 their published name next to the editable one.
 
+Handball albums hide discipline controls. When a number fits players of both teams,
+show each player with their team as a choice below the person; choosing one is an
+unsaved correction like any other.
+
 Subject drafts belong to each person, so selecting another face or subject never
 discards them. One save applies all corrections atomically. Each subject has a
 reversible Exclude/Include control for caption inclusion; keep its evidence and

@@ -36,7 +36,7 @@ def test_results_import_with_every_photo_and_roster_source_pairing(environment, 
     restored = service.store.get(batch.album.owner_id, batch.album.id)
     assert restored == batch
     assert len(restored.roster.athletes) == 1
-    athlete = restored.roster.by_bib("345")
+    athlete = restored.roster.with_number("345")[0]
     assert athlete is not None and athlete.name == "Alex Example"
     assert athlete.entered_events == ["100m", "long_jump"]
     assert bool([request for request in fetched if request[1]]) is roster_url

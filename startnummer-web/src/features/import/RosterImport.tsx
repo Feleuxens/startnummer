@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Schema } from '../../api/types';
-import { importProblem, previewRoster } from '../../api/workspace';
-import { isRaceresult, nameOrders } from './model';
+import { importProblem, listRosterSources, previewRoster } from '../../api/workspace';
+import { linkSource, nameOrders, sportHelp, sportNames } from './model';
 import RosterNamePreview from './RosterNamePreview';
 
 export default function RosterImport({
@@ -16,7 +16,8 @@ export default function RosterImport({
   onEdit: () => void;
 }) {
   const [source, setSource] = useState('file');
-  const [sport, setSport] = useState<'athletics' | 'running'>('athletics');
+  const [sport, setSport] = useState<Schema['Sport']>('athletics');
+  const [sources, setSources] = useState<Schema['RosterSourceInfo'][]>([]);
   const sportChosen = useRef(false);
   const [order, setOrder] = useState<Schema['NameOrder']>('auto');
   const [url, setUrl] = useState('');
@@ -27,12 +28,21 @@ export default function RosterImport({
   const file = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
   const visibleError = importError || error;
-  useEffect(
-    () => () => {
+  const links = sources.filter((item) => item.sports.includes(sport));
+  const files = links.filter((item) => item.file_type);
+  const fileType = files[0]?.file_type ?? 'HTML';
+  useEffect(() => {
+    let current = true;
+    // The list only supplies help and preselects a sport; imports work without it.
+    listRosterSources().then(
+      (result) => current && setSources(result),
+      () => undefined,
+    );
+    return () => {
+      current = false;
       generation.current += 1;
-    },
-    [],
-  );
+    };
+  }, []);
 
   function invalidate() {
     generation.current += 1;
@@ -54,7 +64,7 @@ export default function RosterImport({
       return;
     onEdit();
     if (source === 'file' && !file.current?.files?.length) {
-      setError('Choose a roster HTML file first.');
+      setError(`Choose a roster ${fileType} file first.`);
       return;
     }
     if (source === 'url' && !url.trim()) {
@@ -109,41 +119,43 @@ export default function RosterImport({
               invalidate();
             }}
           >
-            <option value="athletics">Track and field</option>
-            <option value="running">Running</option>
+            {Object.entries(sportNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
-          <small>
-            {sport === 'running'
-              ? 'Races come from the roster. You can rename them or add more in the album settings.'
-              : 'Uses the fixed list of track and field disciplines.'}
-          </small>
+          <small>{sportHelp[sport]}</small>
         </label>
         <div className="source-choices">
-          {Object.entries({ file: 'Upload HTML', url: 'Supported URL', none: 'No roster' }).map(
-            ([value, label]) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  checked={source === value}
-                  disabled={busy}
-                  onChange={() => {
-                    setSource(value);
-                    invalidate();
-                  }}
-                />{' '}
-                {label}
-              </label>
-            ),
-          )}
+          {Object.entries({
+            file: `Upload ${fileType}`,
+            url: 'Supported URL',
+            none: 'No roster',
+          }).map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                checked={source === value}
+                disabled={busy}
+                onChange={() => {
+                  setSource(value);
+                  invalidate();
+                }}
+              />{' '}
+              {label}
+            </label>
+          ))}
         </div>
         {source === 'file' && (
           <label>
-            Roster HTML
+            Roster {fileType}
             <input
+              key={fileType}
               ref={file}
               name="roster_file"
               type="file"
-              accept=".html,.htm,text/html"
+              accept={fileType === 'PDF' ? '.pdf,application/pdf' : '.html,.htm,text/html'}
               required
               disabled={busy}
               aria-invalid={visibleError ? true : undefined}
@@ -158,7 +170,7 @@ export default function RosterImport({
             <input
               name="roster_url"
               type="url"
-              placeholder="https://ergebnisse.leichtathletik.de/…"
+              placeholder={links[0]?.example_url}
               required
               disabled={busy}
               aria-invalid={visibleError ? true : undefined}
@@ -167,7 +179,7 @@ export default function RosterImport({
               onChange={(event) => {
                 setUrl(event.target.value);
                 if (!sportChosen.current)
-                  setSport(isRaceresult(event.target.value) ? 'running' : 'athletics');
+                  setSport(linkSource(event.target.value, sources)?.sports[0] ?? 'athletics');
                 invalidate();
               }}
             />
@@ -177,8 +189,12 @@ export default function RosterImport({
           {source === 'none'
             ? 'Name detected people during review, then use face propagation to assign them to matching faces.'
             : source === 'url'
-              ? 'An event on my.raceresult.com, or a Competitoroverview or Resultoverview from ergebnisse.leichtathletik.de.'
-              : 'Competitoroverview or Resultoverview from ergebnisse.leichtathletik.de. For my.raceresult.com, choose Supported URL.'}
+              ? links.length > 0 && `Use ${links.map((item) => item.link_help).join(', or ')}.`
+              : files.map((item) => `${item.file_help}.`).join(' ') +
+                links
+                  .filter((item) => !item.file_type)
+                  .map((item) => ` For ${item.host}, choose Supported URL.`)
+                  .join('')}
         </small>
         {visibleError && (
           <p

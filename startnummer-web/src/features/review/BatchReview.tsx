@@ -289,6 +289,7 @@ export default function BatchReview({
                 await refresh();
               }, 'Last name assignment undone. Review the affected captions before approving.')
             }
+            hasDisciplines={view.batch.album.sport !== 'handball'}
             onAssignDiscipline={() => {
               setError('');
               if (changes.dirty.current) {

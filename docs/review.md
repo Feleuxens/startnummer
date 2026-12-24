@@ -18,13 +18,16 @@ Startnummer does not automatically exclude those preview files.
 
 Choose the roster independently: upload Competitoroverview or Resultoverview HTML,
 or enter the page's URL. You can combine either roster source with either photo
-source. The supported URL sources are `ergebnisse.leichtathletik.de` and
-`my.raceresult.com` by default.
+source. The supported URL sources are `ergebnisse.leichtathletik.de`,
+`my.raceresult.com`, and `spo.handball4all.de` by default.
 
 For a running event on my.raceresult.com, choose **Supported URL** and paste the
 event's link, such as `https://my.raceresult.com/123456/home`. Any page of the event
 works. See [Caption a running event](#caption-a-running-event). A saved
 my.raceresult.com page contains no athletes, so use the link instead of an HTML file.
+
+For a handball match, paste the link of its handball4all report or set **Sport** to
+**Handball** and upload the PDF. See [Caption a handball match](#caption-a-handball-match).
 
 If you have no official list, choose **No roster**. Analysis still detects people,
 reads visible bibs, and groups matching faces. Give a detected person a **Name**
@@ -233,6 +236,36 @@ your **Account** page. Race and age group names stay as published.
 Check placings before approving. Organizers set up their own lists, so compare a few with
 the event's results page. Team rankings and separate championship rankings within
 a race are not imported.
+
+### Caption a handball match
+
+Use one album per match. Paste the link of the match report from `spo.handball4all.de`,
+such as `https://spo.handball4all.de/misc/sboPublicReports.php?sGID=…`. Startnummer
+sets **Sport** to **Handball** and reads both teams from **Mannschaftslisten**. For a
+saved report, choose **Handball**, then **Upload PDF**. Officials and unnamed players
+are left out.
+
+Captions show the shirt number and team. The two team names are used as the meet name
+unless you enter one:
+
+```text
+Alex Example (7, Example Club) | Example Club – Sample Club
+```
+
+Both teams can have the same number. Startnummer checks a printed name, the same face
+in other photos, and the shirt colour. Check these photos yourself:
+
+| What you see                      | What to do                                                              |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| Two players below a person        | Choose the right one, then save.                                        |
+| A note about the **shirt colour** | Check the team before approving. Choose the other player if it's wrong. |
+| A note about a **longer number**  | A digit may be hidden, such as the 7 of 17. Confirm or correct it.      |
+
+These photos appear under **Unresolved evidence** and need individual approval.
+Goalkeepers wear a different colour, so their shared numbers usually stay open.
+
+If a player changed jerseys during the match, the caption uses the number read in the
+photo. Handball albums have no disciplines, so those controls are hidden.
 
 ### Correct a sequence of disciplines
 

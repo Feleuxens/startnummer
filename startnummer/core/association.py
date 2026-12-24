@@ -34,6 +34,7 @@ _UNIQUE_MARGIN = 0.8  # unique bib assignment if best cost < margin * runner-up
 @dataclass
 class GroupedSubject:
     person_box: BoundingBox | None  # None for an orphan read/face with no owner
+    person: PersonDetection | None = None  # transient; locates the shirt
     bibs: list[Confident[str]] = field(default_factory=list)
     bib_boxes: list[BoundingBox] = field(default_factory=list)  # aligned with bibs; transient
     texts: list[TextRead] = field(default_factory=list)  # name hints on this person; transient
@@ -135,7 +136,7 @@ def group_subjects(
     faces: Sequence[FaceDetection],
     texts: Sequence[TextRead] = (),
 ) -> list[GroupedSubject]:
-    subjects = [GroupedSubject(person_box=p.box) for p in persons]
+    subjects = [GroupedSubject(person_box=p.box, person=p) for p in persons]
     groups: list[GroupedSubject] = list(subjects)
 
     for bib in bibs:

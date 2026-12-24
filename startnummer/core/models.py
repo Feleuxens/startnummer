@@ -1,5 +1,6 @@
 """Shared athlete, subject, event, and confidence models."""
 
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import NamedTuple, TypeVar
 from uuid import UUID
@@ -28,11 +29,36 @@ class Athlete(BaseModel):
 
     name: str
     bib: str | None = None
+    # Numbers also worn during the same match, for example after a jersey change.
+    other_bibs: list[str] = Field(default_factory=list)
     club: str | None = None
     year_birth: int | None = None
     # Canonical slugs such as "100m" or "long_jump", interpreted by each sport.
     entered_events: list[str] = Field(default_factory=list)
     athlete_id: UUID | None = None  # optional roster identity
+
+    @property
+    def numbers(self) -> set[str]:
+        return {number for number in (self.bib, *self.other_bibs) if number}
+
+    def wearing(self, numbers: Iterable[str]) -> "Athlete":
+        """This person with the number read in the photo, if they changed it during the match."""
+        seen = set(numbers)
+        if self.bib in seen:
+            return self
+        worn = next((number for number in self.other_bibs if number in seen), None)
+        if worn is None:
+            return self
+        others = [number for number in (self.bib, *self.other_bibs) if number and number != worn]
+        return self.model_copy(update={"bib": worn, "other_bibs": others})
+
+    def same_person(self, other: "Athlete") -> bool:
+        """Compare name and number; two teams can repeat both, so known clubs must agree too."""
+        if self.name != other.name or (self.club and other.club and self.club != other.club):
+            return False
+        return (self.bib or None) == (other.bib or None) or bool(
+            (self.other_bibs or other.other_bibs) and self.numbers == other.numbers
+        )
 
 
 class Race(BaseModel):

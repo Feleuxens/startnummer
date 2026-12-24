@@ -6,7 +6,8 @@ cross-photo bib propagation and are excluded from AnalysisRecord.
 
 import hashlib
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 from itertools import combinations
 from pathlib import Path
 from time import perf_counter
@@ -17,10 +18,11 @@ from startnummer.core.description import build_description
 from startnummer.core.entrytable import ATHLETE_AUTO, match_photo, table_supports, trusted_bib_values
 from startnummer.core.enums import Source, Status
 from startnummer.core.identity import DEFAULT_MIN_SIMILARITY, FaceItem, cluster_faces
-from startnummer.core.interfaces import CueDetector, Detector, EntryList, FaceEngine, OcrReader
+from startnummer.core.interfaces import CueDetector, Detector, EntryList, FaceEngine, OcrReader, ShirtReader
 from startnummer.core.models import Confident, Subject
 from startnummer.core.record import Album, AnalysisRecord
 from startnummer.core.sports import get
+from startnummer.core.teams import Shirt, TeamSubject, numbers_exclude, resolve_teams
 from startnummer.core.types import FaceDetection
 
 # Placeholders until tuned against real albums.
@@ -34,6 +36,7 @@ FaceKey = tuple[int, int]  # (photo index, subject index)
 class _PhotoAnalysis:
     record: AnalysisRecord
     grouped: list[GroupedSubject]  # index-aligned with record.subjects
+    shirts: dict[int, Shirt] = field(default_factory=dict)  # by id() of the grouped subject; transient
 
 
 def _sha256(path: str) -> str:
@@ -105,9 +108,9 @@ def _has_ambiguous_bib(subject: Subject) -> bool:
     return any(b.note is not None and b.note.startswith("ambiguous") for b in subject.bibs)
 
 
-def _status(photo: "_PhotoAnalysis", min_bib_confidence: float, matched: bool) -> Status:
+def _status(photo: "_PhotoAnalysis", min_bib_confidence: float, matched: bool, uncertain: bool = False) -> Status:
     record = photo.record
-    if not record.subjects:
+    if not record.subjects or uncertain:
         return Status.NEEDS_REVIEW
     for subject, grouped in zip(record.subjects, photo.grouped, strict=True):
         if _subject_needs_review(subject, grouped, min_bib_confidence, matched):
@@ -116,7 +119,9 @@ def _status(photo: "_PhotoAnalysis", min_bib_confidence: float, matched: bool) -
 
 
 def face_cannot_links(
-    items: Sequence[FaceItem], strong_bibs: Mapping[Hashable, str]
+    items: Sequence[FaceItem],
+    strong_bibs: Mapping[Hashable, str],
+    exclude: Callable[[str, str], bool] = str.__ne__,
 ) -> list[tuple[Hashable, Hashable]]:
     """Cannot-link pairs over FaceKey-keyed items: same photo, or different bibs."""
     links: list[tuple[Hashable, Hashable]] = []
@@ -128,7 +133,7 @@ def face_cannot_links(
         links.extend(combinations(keys, 2))
 
     with_bib = [(item.key, strong_bibs[item.key]) for item in items if item.key in strong_bibs]
-    links.extend((ka, kb) for (ka, va), (kb, vb) in combinations(with_bib, 2) if va != vb)
+    links.extend((ka, kb) for (ka, va), (kb, vb) in combinations(with_bib, 2) if exclude(va, vb))
     return links
 
 
@@ -142,7 +147,9 @@ def _propagate_bibs(
     """Within-album: give face-matched subjects without a strong bib the bib of
     their cluster. With a roster, only exact roster bibs and manual corrections
     constrain clusters or donate bibs. Unsupported reads remain review evidence.
+    With team numbers, core.teams decides what a cluster's numbers mean.
     """
+    team_numbers = entry_list is not None and entry_list.team_numbers
     items = [
         FaceItem(key=(pi, si), embeddings=[f.embedding for f in grouped.faces])
         for pi, photo in enumerate(photos)
@@ -164,8 +171,12 @@ def _propagate_bibs(
     clusters = cluster_faces(
         items,
         min_similarity=min_similarity,
-        cannot_link=face_cannot_links(items, strong_bibs),
+        cannot_link=face_cannot_links(
+            items, strong_bibs, partial(_excluded_by_team_list, entry_list) if team_numbers else str.__ne__
+        ),
     )
+    if team_numbers:
+        return clusters
     for cluster in clusters:
         donors = {key: _pick(key) for key in cluster if key in strong_bibs}
         values = {pick.bib.value for pick in donors.values()}
@@ -187,6 +198,32 @@ def _propagate_bibs(
     return clusters
 
 
+def _excluded_by_team_list(entries: EntryList, a: str, b: str) -> bool:
+    return numbers_exclude(a, b, entries)
+
+
+def _resolve_teams(
+    photos: list[_PhotoAnalysis], groups: list[list[FaceKey]], entries: EntryList, min_bib_confidence: float
+) -> set[FaceKey]:
+    subjects = {}
+    for pi, photo in enumerate(photos):
+        for si, (subject, grouped) in enumerate(zip(photo.record.subjects, photo.grouped, strict=True)):
+            pick = strong_bib(
+                subject.bibs,
+                grouped.bib_boxes,
+                min_bib_confidence,
+                allowed_values=trusted_bib_values(subject.bibs, entries),
+            )
+            contested = pick is not None and pick.contested
+            subjects[(pi, si)] = TeamSubject(
+                subject,
+                number=pick.bib.value if pick is not None and not contested else None,
+                contested=contested,
+                shirt=photo.shirts.get(id(grouped)),
+            )
+    return resolve_teams(subjects, groups, entries)
+
+
 def analyze_album(
     album: Album,
     image_paths: Sequence[str],
@@ -194,6 +231,7 @@ def analyze_album(
     detector: Detector,
     ocr: OcrReader,
     faces: FaceEngine | None = None,
+    shirts: ShirtReader | None = None,
     cues: CueDetector | None = None,
     entry_list: EntryList | None = None,
     min_face_similarity: float = DEFAULT_MIN_SIMILARITY,
@@ -204,6 +242,7 @@ def analyze_album(
 ) -> list[AnalysisRecord]:
     module = get(album.sport)
     photos: list[_PhotoAnalysis] = []
+    teams = entry_list is not None and entry_list.team_numbers
 
     time_total_person = 0
     time_total_ocr = 0
@@ -223,6 +262,7 @@ def analyze_album(
             event=module.new_event(),
         )
         grouped = []
+        shirt_colours: dict[int, Shirt] = {}
         if on_progress:
             on_progress(index, len(image_paths), "detecting")
         try:
@@ -241,6 +281,10 @@ def analyze_album(
             intermediate_start = perf_counter()
             grouped = group_subjects(persons, ocr_result.bibs, face_detections, ocr_result.texts)
             time_total_grouping += perf_counter() - intermediate_start
+            if shirts is not None and teams:
+                wearers = [g for g in grouped if g.person is not None]
+                read = shirts.read(path, [g.person for g in wearers])
+                shirt_colours = {id(g): s for g, s in zip(wearers, read, strict=True) if s is not None}
             if cues is not None:
                 record.event = module.infer(record.event, cues.detect(path))
             record.subjects = [Subject(bibs=list(g.bibs)) for g in grouped]
@@ -251,7 +295,7 @@ def analyze_album(
             record.failure_reason = f"Photo analysis failed ({type(exc).__name__})"
             grouped = []
             record.subjects = []
-        photos.append(_PhotoAnalysis(record=record, grouped=grouped))
+        photos.append(_PhotoAnalysis(record=record, grouped=grouped, shirts=shirt_colours))
         if on_progress:
             on_progress(index + 1, len(image_paths), "analyzing")
 
@@ -259,6 +303,7 @@ def analyze_album(
         for photo in photos:
             _match_and_filter(photo, entry_list, min_bib_confidence)
 
+    groups: list[list[FaceKey]] = []
     if faces is not None:
         if on_progress:
             on_progress(len(image_paths), len(image_paths), "linking faces")
@@ -268,7 +313,10 @@ def analyze_album(
         if on_face_groups:
             on_face_groups(groups)
 
-    if entry_list is not None:
+    by_colour: set[FaceKey] = set()
+    if teams:
+        by_colour = _resolve_teams(photos, groups, entry_list, min_bib_confidence)
+    elif entry_list is not None:
         # Revisit tentative matches after propagation; preserve confirmed identities.
         for photo in photos:
             _match_photo(photo, entry_list, min_bib_confidence)
@@ -277,7 +325,12 @@ def analyze_album(
         if photo.record.status is Status.FAILED:
             continue
         photo.record.event = get(photo.record.sport).resolve(photo.record.event, photo.record.subjects)
-        photo.record.status = _status(photo, min_bib_confidence, entry_list is not None)
+        photo.record.status = _status(
+            photo,
+            min_bib_confidence,
+            entry_list is not None,
+            uncertain=any((index, si) in by_colour for si in range(len(photo.record.subjects))),
+        )
         photo.record.description = build_description(photo.record, album=album)
         if on_faces:
             for subject_index, grouped in enumerate(photo.grouped):
@@ -302,16 +355,22 @@ def _match_photo(photo: _PhotoAnalysis, entries: EntryList, min_bib_confidence: 
 
 
 def _match_and_filter(photo: _PhotoAnalysis, entries: EntryList, min_bib_confidence: float) -> None:
-    """Match the roster and remove unsupported, unowned reads."""
+    """Match the roster and remove unsupported, unowned reads.
+
+    Small numbers on scoreboards and banners often equal a shirt number, so with team
+    numbers a read needs a person or face.
+    """
     _match_photo(photo, entries, min_bib_confidence)
     keep = [
         (subject, grouped)
         for subject, grouped in zip(photo.record.subjects, photo.grouped, strict=True)
         if not (
             grouped.person_box is None
-            and subject.athlete is None
             and not grouped.faces
-            and not any(table_supports(b.value, entries) for b in subject.bibs)
+            and (
+                entries.team_numbers
+                or (subject.athlete is None and not any(table_supports(b.value, entries) for b in subject.bibs))
+            )
         )
     ]
     photo.record.subjects = [s for s, _ in keep]

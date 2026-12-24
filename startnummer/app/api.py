@@ -1,6 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
@@ -13,6 +13,7 @@ from sqlalchemy import create_engine
 from startnummer.adapters.blob.filesystem import FilesystemBlobStore
 from startnummer.adapters.db.accounts import Account
 from startnummer.adapters.db.store import Store
+from startnummer.adapters.entrylist.sources import SOURCES
 from startnummer.adapters.face.sessions import HttpFaceSessions, propagation_problem
 from startnummer.app.account_routes import account_routes
 from startnummer.app.auth import Authentication
@@ -45,6 +46,7 @@ from startnummer.app.contracts import (
     Revision,
     RosterNameEdit,
     RosterPreview,
+    RosterSourceInfo,
     RuntimeSettings,
     Selected,
     TargetChoice,
@@ -258,7 +260,7 @@ def create_app(
         if data is not None and len(data) > ROSTER_FILE_LIMIT:
             raise ImportRejected(
                 "roster",
-                f"The roster HTML exceeds the {import_size_limit(ROSTER_FILE_LIMIT)} limit. "
+                f"The roster file exceeds the {import_size_limit(ROSTER_FILE_LIMIT)} limit. "
                 "Choose a smaller roster or No roster.",
             )
         return data
@@ -270,9 +272,9 @@ def create_app(
         roster_url: Annotated[str | None, Form()] = None,
         roster_file: Annotated[UploadFile | None, File()] = None,
         name_order: Annotated[NameOrder, Form()] = NameOrder.AUTO,
-        sport: Annotated[Literal["athletics", "running"], Form()] = "athletics",
+        sport: Annotated[Sport, Form()] = Sport.ATHLETICS,
     ):
-        return service.preview_roster(roster_bytes(roster_file), roster_url, name_order, Sport(sport))
+        return service.preview_roster(roster_bytes(roster_file), roster_url, name_order, sport)
 
     @uploads.post(
         "/api/batches",
@@ -294,7 +296,7 @@ def create_app(
         name_order: Annotated[NameOrder, Form()] = NameOrder.AUTO,
         roster_digest: Annotated[str | None, Form()] = None,
         roster_names: Annotated[str | None, Form()] = None,
-        sport: Annotated[Literal["athletics", "running"], Form()] = "athletics",
+        sport: Annotated[Sport, Form()] = Sport.ATHLETICS,
     ):
         limits = effective_settings(store, service.settings)
         inputs = []
@@ -341,7 +343,7 @@ def create_app(
             name_order=name_order,
             roster_digest=roster_digest,
             roster_names=corrections,
-            sport=Sport(sport),
+            sport=sport,
         )
 
     app.include_router(uploads)
@@ -497,6 +499,10 @@ def create_app(
         except BlobNotFound:
             raise Missing("Stored photo bytes are unavailable") from None
         return Response(data, media_type=photo.mime_type)
+
+    @app.get("/api/roster-sources", response_model=list[RosterSourceInfo])
+    def roster_sources(owner: Owner):
+        return SOURCES
 
     @app.get("/api/disciplines", response_model=list[DisciplineOption])
     def disciplines(owner: Owner, service: Service) -> list[dict]:

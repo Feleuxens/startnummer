@@ -62,6 +62,7 @@ export const passkeySignIn = async (ticket: string, credential: Record<string, u
 
 export const signOut = async () => unwrap(await api.DELETE('/api/session'));
 export const listAlbums = async () => unwrap(await api.GET('/api/batches'));
+export const listRosterSources = async () => unwrap(await api.GET('/api/roster-sources'));
 export const listDisciplines = async () => unwrap(await api.GET('/api/disciplines'));
 
 export const importBatch = async (form: FormData) =>

@@ -1065,6 +1065,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/roster-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Roster Sources */
+        get: operations["roster_sources_api_roster_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/disciplines": {
         parameters: {
             query?: never;
@@ -1275,6 +1292,8 @@ export interface components {
             name: string;
             /** Bib */
             bib?: string | null;
+            /** Other Bibs */
+            other_bibs?: string[];
             /** Club */
             club?: string | null;
             /** Year Birth */
@@ -1418,12 +1437,8 @@ export interface components {
             roster_digest?: string | null;
             /** Roster Names */
             roster_names?: string | null;
-            /**
-             * Sport
-             * @default athletics
-             * @enum {string}
-             */
-            sport: "athletics" | "running";
+            /** @default athletics */
+            sport: components["schemas"]["Sport"];
         };
         /** Body_preview_roster_api_roster_preview_post */
         Body_preview_roster_api_roster_preview_post: {
@@ -1433,12 +1448,8 @@ export interface components {
             roster_file?: string | null;
             /** @default auto */
             name_order: components["schemas"]["NameOrder"];
-            /**
-             * Sport
-             * @default athletics
-             * @enum {string}
-             */
-            sport: "athletics" | "running";
+            /** @default athletics */
+            sport: components["schemas"]["Sport"];
         };
         /** CaptionNameOverride */
         CaptionNameOverride: {
@@ -1698,6 +1709,11 @@ export interface components {
             name_order: components["schemas"]["NameOrder"];
             /** Name Parsing */
             name_parsing?: components["schemas"]["RosterName"][];
+            /**
+             * Team Numbers
+             * @default false
+             */
+            team_numbers: boolean;
             /** Races */
             races?: components["schemas"]["Race"][];
         };
@@ -2508,6 +2524,21 @@ export interface components {
             roster: components["schemas"]["EntryList"];
             /** Digest */
             digest: string;
+        };
+        /** RosterSourceInfo */
+        RosterSourceInfo: {
+            /** Host */
+            host: string;
+            /** Sports */
+            sports: components["schemas"]["Sport"][];
+            /** Link Help */
+            link_help: string;
+            /** Example Url */
+            example_url: string;
+            /** File Type */
+            file_type: ("HTML" | "PDF") | null;
+            /** File Help */
+            file_help: string | null;
         };
         /** RunningEvent */
         RunningEvent: {
@@ -4987,6 +5018,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roster_sources_api_roster_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterSourceInfo"][];
                 };
             };
         };

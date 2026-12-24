@@ -27,6 +27,7 @@ from startnummer.core.enums import Source, Status
 from startnummer.core.models import Confident, Subject
 from startnummer.core.record import AnalysisRecord
 from startnummer.core.sports.athletics import AthleticsDiscipline, AthleticsEvent
+from tests.handball_fixture import GUEST, HOME, report
 from tests.raceresult_fixture import FakeEvent
 from tests.test_entrylist_parser import results_html
 from tests.test_leafshutter import UploadingLeafshutter
@@ -55,7 +56,7 @@ def create_fixture():
         chevereto_url=None if administration else "http://gallery.test",
         chevereto_dsn=None if administration else "mysql://fixture:fixture-password@gallery.test/gallery",
         integration_key=Fernet.generate_key().decode() if administration else None,
-        roster_hosts=("roster.test", "my.raceresult.com"),
+        roster_hosts=("roster.test", "my.raceresult.com", "spo.handball4all.de"),
     )
     worker = Worker(store, blobs, sessions, Detector(), Ocr(), Faces())
     private_server = session_server(sessions, settings.worker_secret, 0, state=lambda: worker.state)
@@ -79,6 +80,10 @@ def create_fixture():
     def fetch(url, *, roster=False):
         if roster and "my.raceresult.com" in url:
             return event(url)
+        if roster and "handball4all" in url:
+            # The fake reader sees bib 12 in every photo.
+            twelve = ("12", "Alex Example"), ("12", "Robin Guest")
+            return report((HOME[0], [*HOME[1], twelve[0]]), (GUEST[0], [*GUEST[1], twelve[1]]))
         if roster:
             return results_html().encode() if "/Resultoverview/" in url else HTML
         return image_bytes()

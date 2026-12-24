@@ -8,6 +8,7 @@ export default function ReviewControls({
   selection,
   busy,
   running,
+  hasDisciplines,
   eligibleCount,
   onApproveAll,
   onUndo,
@@ -20,6 +21,7 @@ export default function ReviewControls({
   selection: PhotoSelection;
   busy: boolean;
   running: boolean;
+  hasDisciplines: boolean;
   eligibleCount: number;
   onApproveAll: () => void;
   onUndo: () => void;
@@ -48,7 +50,7 @@ export default function ReviewControls({
           Show{' '}
           <select value={filter} onChange={(event) => setFilter(event.target.value)}>
             <option value="all">All photos</option>
-            <option value="undetermined">Undetermined discipline</option>
+            {hasDisciplines && <option value="undetermined">Undetermined discipline</option>}
             <option value="unresolved">Unresolved evidence</option>
             <option value="unapproved">Not approved</option>
             <option value="approved">Approved</option>
@@ -71,16 +73,18 @@ export default function ReviewControls({
             <option value="original">Import order</option>
           </select>
         </label>
-        <button
-          disabled={busy || running || !photos.some((photo) => photo.analysis)}
-          aria-pressed={selecting}
-          onClick={() => {
-            toggleSelection();
-            onShowQueue();
-          }}
-        >
-          {selecting ? 'Done selecting' : 'Select photos'}
-        </button>
+        {hasDisciplines && (
+          <button
+            disabled={busy || running || !photos.some((photo) => photo.analysis)}
+            aria-pressed={selecting}
+            onClick={() => {
+              toggleSelection();
+              onShowQueue();
+            }}
+          >
+            {selecting ? 'Done selecting' : 'Select photos'}
+          </button>
+        )}
         <button disabled={busy || running || !eligibleCount} onClick={onApproveAll}>
           Approve all eligible ({eligibleCount})…
         </button>

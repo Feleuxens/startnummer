@@ -850,6 +850,20 @@ button.face-box.chosen {
   flex: 1;
   min-width: 0;
 }
+.number-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.number-choices button {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.number-choices button[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--raised);
+}
 .subject-exclusion {
   flex-shrink: 0;
   padding: 8px 12px;

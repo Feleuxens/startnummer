@@ -337,7 +337,7 @@ def test_http_import_edit_and_refresh(running):
         ).is_success
         form = {"roster_url": EVENT_URL, "sport": "running"}
         assert client.post("/api/roster/preview", data=form, headers=headers).json()["roster"]["races"]
-        assert client.post("/api/roster/preview", data=form | {"sport": "handball"}, headers=headers).status_code == 422
+        assert client.post("/api/roster/preview", data=form | {"sport": "chess"}, headers=headers).status_code == 422
         response = client.post(
             "/api/batches", data=form, files={"photos": ("a.jpg", image_bytes(), "image/jpeg")}, headers=headers
         )

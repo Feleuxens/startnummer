@@ -1,5 +1,6 @@
 """Inference protocols and the normalized competition roster."""
 
+from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
@@ -22,11 +23,13 @@ class EntryList(BaseModel):
     athletes: list[Athlete] = Field(default_factory=list)
     name_order: NameOrder = NameOrder.AUTO
     name_parsing: list[RosterName] = Field(default_factory=list)
+    # Numbers are unique within a club only, as in a match between two teams.
+    team_numbers: bool = False
     # Races named by the source. Import moves them to the album, where they can be renamed.
     races: list[Race] = Field(default_factory=list)
 
-    def by_bib(self, bib: str) -> Athlete | None:
-        return next((a for a in self.athletes if a.bib == bib), None)
+    def with_number(self, number: str) -> list[Athlete]:
+        return [athlete for athlete in self.athletes if number in athlete.numbers]
 
 
 @runtime_checkable
@@ -55,6 +58,13 @@ class FaceEngine(Protocol):
     # Detects faces on the full frame; one detection (box + embedding) per face.
     # Boxes are in image coordinates; group_subjects does the person attribution.
     def detect(self, image_path: str) -> list[FaceDetection]: ...
+
+
+@runtime_checkable
+class ShirtReader(Protocol):
+    # Describes each person's shirt colours, aligned with persons; None without a visible
+    # torso. The dot product of two descriptions is their similarity, from 0 to 1.
+    def read(self, image_path: str, persons: Sequence[PersonDetection]) -> list[Sequence[float] | None]: ...
 
 
 @runtime_checkable

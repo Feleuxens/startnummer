@@ -49,8 +49,9 @@ def clear_image_caches(adapters):
 class InlineAnalyzer:
     """Run injected adapters; production uses ProcessAnalyzer instead."""
 
-    def __init__(self, detector, ocr, faces=None):
+    def __init__(self, detector, ocr, faces=None, shirts=None):
         self.adapters = detector, ocr, faces
+        self.shirts = shirts
 
     def __call__(self, album, paths, *, entry_list, on_progress):
         geometry, groups = {}, {}
@@ -74,6 +75,7 @@ class InlineAnalyzer:
                 detector=self.adapters[0],
                 ocr=self.adapters[1],
                 faces=self.adapters[2],
+                shirts=self.shirts,
                 entry_list=entry_list,
                 on_progress=on_progress,
                 on_faces=on_faces,
@@ -189,7 +191,12 @@ def _child(connection, parent_pid, factory, cache_mb, faces_enabled, album, path
             os.environ.pop(name, None)
         _guardian = die_with_parent(parent_pid, lifetime)  # Keep the helper alive until inference exits.
         adapters = factory(cache_mb, faces_enabled)
-        result = InlineAnalyzer(*adapters)(
+        shirts = None
+        if entry_list is not None and entry_list.team_numbers:
+            from startnummer.adapters.detect.shirts import ShirtColours
+
+            shirts = ShirtColours()
+        result = InlineAnalyzer(*adapters, shirts=shirts)(
             album,
             paths,
             entry_list=entry_list,

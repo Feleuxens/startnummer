@@ -2826,6 +2826,28 @@
         }
       }
     },
+    "/api/roster-sources": {
+      "get": {
+        "summary": "Roster Sources",
+        "operationId": "roster_sources_api_roster_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RosterSourceInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Roster Sources Api Roster Sources Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/disciplines": {
       "get": {
         "summary": "Disciplines",
@@ -3382,6 +3404,13 @@
             ],
             "title": "Bib"
           },
+          "other_bibs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Other Bibs"
+          },
           "club": {
             "anyOf": [
               {
@@ -3837,12 +3866,7 @@
             "title": "Roster Names"
           },
           "sport": {
-            "type": "string",
-            "enum": [
-              "athletics",
-              "running"
-            ],
-            "title": "Sport",
+            "$ref": "#/components/schemas/Sport",
             "default": "athletics"
           }
         },
@@ -3879,12 +3903,7 @@
             "default": "auto"
           },
           "sport": {
-            "type": "string",
-            "enum": [
-              "athletics",
-              "running"
-            ],
-            "title": "Sport",
+            "$ref": "#/components/schemas/Sport",
             "default": "athletics"
           }
         },
@@ -4756,6 +4775,11 @@
             },
             "type": "array",
             "title": "Name Parsing"
+          },
+          "team_numbers": {
+            "type": "boolean",
+            "title": "Team Numbers",
+            "default": false
           },
           "races": {
             "items": {
@@ -6660,6 +6684,65 @@
           "digest"
         ],
         "title": "RosterPreview"
+      },
+      "RosterSourceInfo": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "sports": {
+            "items": {
+              "$ref": "#/components/schemas/Sport"
+            },
+            "type": "array",
+            "title": "Sports"
+          },
+          "link_help": {
+            "type": "string",
+            "title": "Link Help"
+          },
+          "example_url": {
+            "type": "string",
+            "title": "Example Url"
+          },
+          "file_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "HTML",
+                  "PDF"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Type"
+          },
+          "file_help": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Help"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "sports",
+          "link_help",
+          "example_url",
+          "file_type",
+          "file_help"
+        ],
+        "title": "RosterSourceInfo"
       },
       "RunningEvent": {
         "properties": {

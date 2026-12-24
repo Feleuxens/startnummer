@@ -40,6 +40,9 @@ export default function RosterNamePreview({
       {!!roster.races?.length && (
         <p>Races: {roster.races.map((race) => race.source_name).join(' · ')}</p>
       )}
+      {roster.team_numbers && roster.competition && (
+        <p>Match: {roster.competition}. Used as the meet name if you leave it blank.</p>
+      )}
       <p className="muted">
         {roster.name_order === 'auto'
           ? 'Auto detects each name separately. Ambiguous names assume surname first.'

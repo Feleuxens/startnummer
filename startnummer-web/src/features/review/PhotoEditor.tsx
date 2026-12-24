@@ -7,7 +7,7 @@ import AddPerson from './AddPerson';
 import type { PersonToAdd } from './api';
 import SubjectEditor from './SubjectEditor';
 import type { SubjectDraft } from './SubjectEditor';
-import { approved, canApprove } from './model';
+import { approved, canApprove, numberChoices, rosterPersonLabel } from './model';
 import { availableKinds, photoPlacings, placingLabel, rankingLabels } from './placings';
 import type { RankingKind } from './placings';
 import { galleryNames } from './galleries';
@@ -79,6 +79,7 @@ export default function PhotoEditor({
   };
   const discipline = record?.event.discipline?.value ?? '';
   const running = album.sport === 'running';
+  const hasDisciplines = album.sport !== 'handball';
   const chosenDiscipline = 'discipline' in patch ? (patch.discipline ?? '') : discipline;
   const savedPlacing = record?.event.sport === 'running' ? (record.event.placing ?? null) : null;
   const placing = 'placing' in patch ? (patch.placing ?? null) : savedPlacing;
@@ -231,6 +232,7 @@ export default function PhotoEditor({
                 : draft?.roster_bib
                   ? roster.athletes?.find((person) => person.bib === draft.roster_bib)
                   : undefined;
+            const choices = numberChoices(roster, item);
             const name =
               draft?.athlete_name || chosen?.name || item.athlete?.value.name || 'Name not matched';
             return (
@@ -277,6 +279,31 @@ export default function PhotoEditor({
                     {excluded ? 'Include' : 'Exclude'}
                   </button>
                 </div>
+                {choices.length > 0 && (
+                  <div
+                    className="number-choices"
+                    role="group"
+                    aria-label={`Players for person ${index + 1}`}
+                  >
+                    {choices.map(({ person, index: rosterIndex }) => (
+                      <button
+                        type="button"
+                        key={rosterIndex}
+                        aria-pressed={draft?.roster_index === rosterIndex}
+                        onClick={() =>
+                          updateSubject(index, {
+                            ...(draft?.excluded_from_caption != null && {
+                              excluded_from_caption: draft.excluded_from_caption,
+                            }),
+                            roster_index: rosterIndex,
+                          })
+                        }
+                      >
+                        {rosterPersonLabel(person)}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {subject === index && (
                   <SubjectEditor
                     subject={item}
@@ -303,7 +330,7 @@ export default function PhotoEditor({
             );
           })}
         </section>
-        {record && (
+        {record && hasDisciplines && (
           <label>
             {running ? 'Race' : 'Discipline'}
             <DisciplineSelect

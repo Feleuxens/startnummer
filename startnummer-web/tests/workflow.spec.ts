@@ -2402,3 +2402,64 @@ test('import a raceresult event, include placings, and rename a race', async ({ 
   await bulk.getByRole('button', { name: 'Assign to 1 photo', exact: true }).click();
   await expect(bulk).toBeHidden();
 });
+
+test('import a handball match and choose the team for a shared number', async ({ page }) => {
+  await login(page);
+  await page.getByRole('button', { name: 'New batch', exact: true }).last().click();
+  await page.getByLabel('Album URL').fill('http://gallery.test/album/a');
+  const sport = page.getByRole('combobox', { name: 'Sport' });
+  await sport.selectOption('handball');
+  await expect(page.getByLabel('Roster PDF')).toBeVisible();
+  await expect(page.getByText('Match report (Presseinformation) from handball4all.')).toBeVisible();
+  await sport.selectOption('athletics');
+  await expect(page.getByLabel('Roster HTML')).toBeVisible();
+  await sport.selectOption('handball');
+  await page.getByLabel('Supported URL', { exact: true }).check();
+  await page
+    .getByLabel('Roster URL')
+    .fill('https://spo.handball4all.de/misc/sboPublicReports.php?sGID=1');
+  await page.getByRole('button', { name: 'Preview roster names', exact: true }).click();
+  await expect(page.getByText('Match: Example Club 2 – Sample Club.')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('handball-import.png'), fullPage: true });
+  await page.getByLabel('Album name', { exact: true }).fill('Handball match');
+  await page.getByRole('button', { name: 'Import and preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyze batch', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Name detected face 1', exact: true })).toBeEnabled(
+    { timeout: 15000 },
+  );
+
+  await expect(page.getByRole('button', { name: 'Select photos', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Undetermined', { exact: true })).toHaveCount(0);
+  const caption = page.getByLabel('Reviewed caption');
+  await expect(caption).toHaveValue('');
+  const choices = page.getByRole('group', { name: 'Players for person 1', exact: true });
+  await expect(choices.getByRole('button')).toHaveText([
+    '12 · Alex Example · Example Club 2',
+    '12 · Robin Guest · Sample Club',
+  ]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('region', { name: 'Photo queue' }).getByRole('button').first().click();
+  await choices.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('handball-review-mobile.png') });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const guest = choices.getByRole('button', { name: /Robin Guest/ });
+  await guest.click();
+  await expect(guest).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: test.info().outputPath('handball-review.png') });
+  await page.getByRole('button', { name: 'Save caption and corrections', exact: true }).click();
+  await expect(caption).toHaveValue('Robin Guest (12, Sample Club) | Example Club 2 – Sample Club');
+  await expect(choices).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approve this photo', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Unapprove this photo', exact: true }),
+  ).toBeVisible();
+});
+
+test('a handball4all link selects handball', async ({ page }) => {
+  await login(page);
+  await page.getByRole('button', { name: 'New batch', exact: true }).last().click();
+  await page.getByLabel('Supported URL', { exact: true }).check();
+  await expect(page.getByText(/an event on my\.raceresult\.com/)).toBeVisible();
+  await page.getByLabel('Roster URL').fill('https://spo.handball4all.de/misc/x.php?sGID=1');
+  await expect(page.getByRole('combobox', { name: 'Sport' })).toHaveValue('handball');
+});

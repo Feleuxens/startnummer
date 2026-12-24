@@ -32,8 +32,10 @@ cannot identify an individual photo's review state.
 
 Import saves a fixed photo manifest, normalized roster, stable photo UUIDs, and
 readable byte references before queueing analysis. Retries use these saved inputs.
-Fetching and uploading roster HTML share the same parser.
-Both layouts use the same name-order rules. New rosters retain the source name,
+Fetching and uploading a roster share the same parser. `adapters/entrylist/sources.py`
+lists every roster source with its host, file type, and sports; the import form reads
+that list. Add a parser there to support another site.
+Every source uses the same name-order rules. New rosters retain the source name,
 chosen name order, and uncertain automatic decisions beside their athlete entries.
 A preview digest binds per-entry name corrections to the parsed roster and its
 order; a changed URL cannot apply an index correction to a different athlete.
@@ -67,9 +69,18 @@ identity and discipline decisions, explicit bib removal, and caption exclusions.
 Retained subject layouts do not receive fresh face selectors because detection
 indexes can change.
 
+## Team numbers
+
+A match roster sets `team_numbers`: a number is unique within a club, not across the
+roster. Matching never picks between two owners by number alone. After face grouping,
+`core/teams.py` combines the group's reads, then compares shirt colours with players
+whose number only one team uses. It skips colours that cannot tell those known players
+apart. Matches decided by colour always need review. Thresholds are not yet tuned on
+real matches.
+
 ## Face-data lifetime
 
-Embeddings, extracted face geometry, keypoints, match-group lookup data, and undo
+Embeddings, extracted face geometry, keypoints, shirt colours, match-group lookup data, and undo
 records must not enter databases, files, logs, browser storage, backups, or an
 identity gallery. Durable assigned names, roster decisions, and captions are
 separate review data. Imported original photos are retained inputs.

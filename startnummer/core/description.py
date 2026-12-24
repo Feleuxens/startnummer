@@ -13,7 +13,6 @@ DEFAULT_MIN_CONFIDENCE = 0.8
 
 def _named_athletes(subjects: list[Subject], min_confidence: float) -> list[Athlete]:
     athletes: list[Athlete] = []
-    seen: set[tuple[str, str | None]] = set()
     for subject in subjects:
         if subject.excluded_from_caption:
             continue
@@ -23,10 +22,8 @@ def _named_athletes(subjects: list[Subject], min_confidence: float) -> list[Athl
         if match.source is not Source.MANUAL and match.confidence < min_confidence:
             continue
         athlete = match.value
-        key = (athlete.name, athlete.bib)
-        if key in seen:
+        if any(athlete.same_person(other) for other in athletes):
             continue
-        seen.add(key)
         athletes.append(athlete)
     return athletes
 

@@ -80,7 +80,10 @@ export default function SubjectEditor({
                   return;
                 }
                 const index = Number(event.target.value);
-                const bib = roster.athletes?.[index]?.bib;
+                const person = roster.athletes?.[index];
+                // Keep the read number of a player who changed jerseys.
+                const worn = subject.bibs?.some((read) => person?.other_bibs?.includes(read.value));
+                const bib = worn ? undefined : person?.bib;
                 onChange({ ...rest, roster_index: index, ...(bib ? { bib } : {}) });
               }}
             >

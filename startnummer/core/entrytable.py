@@ -8,6 +8,10 @@ athlete and confidence:
   partial  bib value is a substring of exactly ONE table bib ........ 0.65
            ... several candidates, a name hint picks exactly one .... 0.85
   name     no usable bib; hints match exactly one athlete ........... 0.50
+
+With team numbers, two athletes can share a bib value: only a name hint decides here,
+and core.teams weighs the remaining evidence. A single digit that could be part of a
+longer number is matched as a partial read.
 """
 
 from collections.abc import Sequence
@@ -55,11 +59,25 @@ def _best_name_match(hints: Sequence[str], athletes: Sequence[Athlete]) -> tuple
 
 def table_supports(value: str, entries: EntryList) -> bool:
     """True if the table could explain this read: exact bib, or a partial of one."""
-    if any(a.bib == value for a in entries.athletes):
+    if entries.with_number(value):
         return True
-    if len(value) < _MIN_PARTIAL_LENGTH:
+    if len(value) < _min_partial_length(entries):
         return False
-    return any(a.bib and value in a.bib for a in entries.athletes)
+    return any(value in number for a in entries.athletes for number in a.numbers)
+
+
+def _min_partial_length(entries: EntryList) -> int:
+    # Shirt numbers have at most two digits, so every partial read is a single one.
+    return 1 if entries.team_numbers else _MIN_PARTIAL_LENGTH
+
+
+def may_be_cut_off(value: str, entries: EntryList) -> bool:
+    """True if a shirt number could be a longer one with a hidden digit."""
+    return (
+        entries.team_numbers
+        and len(value) == 1
+        and any(value in number and value != number for a in entries.athletes for number in a.numbers)
+    )
 
 
 def trusted_bib_values(bibs: Sequence[Confident[str]], entries: EntryList | None) -> set[str]:
@@ -67,11 +85,12 @@ def trusted_bib_values(bibs: Sequence[Confident[str]], entries: EntryList | None
 
     Without a roster, retain the existing confidence-based matching behavior.
     """
-    roster_bibs = {athlete.bib for athlete in entries.athletes if athlete.bib} if entries and entries.athletes else None
+    roster_bibs = {n for athlete in entries.athletes for n in athlete.numbers} if entries and entries.athletes else None
     return {bib.value for bib in bibs if roster_bibs is None or bib.source is Source.MANUAL or bib.value in roster_bibs}
 
 
 def _attach(subject: Subject, athlete: Athlete, confidence: float, note: str) -> None:
+    athlete = athlete.wearing(bib.value for bib in subject.bibs)
     subject.athlete = Confident(value=athlete, confidence=confidence, source=Source.ROSTER, note=note)
 
 
@@ -94,7 +113,10 @@ def match_subject(
     min_bib_confidence: float = 0.8,
 ) -> None:
     """Match the roster, allowing a propagated bib to replace an unconfirmed guess."""
-    by_bib = {a.bib: a for a in entries.athletes if a.bib}
+    by_bib: dict[str, list[Athlete]] = {}
+    for athlete in entries.athletes:
+        for number in athlete.numbers:
+            by_bib.setdefault(number, []).append(athlete)
     if subject.athlete is not None:
         propagated = {
             bib.value
@@ -115,14 +137,19 @@ def match_subject(
     for bib in sorted(subject.bibs, key=lambda b: b.confidence, reverse=True):
         if bib.confidence < min_bib_confidence:
             break
-        athlete = by_bib.get(bib.value)
-        if athlete is None:
+        owners = by_bib.get(bib.value)
+        if not owners:
             continue
-        name = _best_name_match(hints, [athlete])
+        name = _best_name_match(hints, owners)
+        if name is None and len(owners) > 1:
+            return  # both teams have this number; never guess
+        athlete = name[0] if name is not None else owners[0]
         if name is not None:
             _attach(
                 subject, athlete, EXACT_NAME_CONFIRMED, f"bib {bib.value} in entry table; name confirmed by '{name[1]}'"
             )
+        elif bib.source is not Source.MANUAL and may_be_cut_off(bib.value, entries):
+            _attach(subject, athlete, PARTIAL_UNIQUE, f"number {bib.value} could be part of a longer number")
         else:
             _attach(subject, athlete, EXACT, f"bib {bib.value} in entry table")
         return
@@ -130,7 +157,7 @@ def match_subject(
     # partial: any read that is a strict substring of table bibs
     for bib in sorted(subject.bibs, key=lambda b: b.confidence, reverse=True):
         value = bib.value
-        if len(value) < _MIN_PARTIAL_LENGTH:
+        if len(value) < _min_partial_length(entries):
             continue
         candidates = [a for a in entries.athletes if a.bib and value != a.bib and value in a.bib]
         if not candidates:

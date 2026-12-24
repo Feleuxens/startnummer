@@ -24,6 +24,8 @@ through CoreML and the Neural Engine.
 - Import photos from Leafshutter or Chevereto, or upload JPEG, PNG, and WebP files.
 - Load a roster from a my.raceresult.com event, or from a Competitoroverview or
   Resultoverview URL or HTML file, or work without one.
+- Load both handball teams from a handball4all match report and caption players with
+  their team and shirt number.
 - Caption running events with their own race names and, if you like, placings.
 - Match athletes using bib reads and face matches within the album.
 - Correct a caption, assign a person from the roster, or name a detected face.

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints,
 from startnummer.app.settings import DEFAULT_MAX_CONCURRENT_JOBS
 from startnummer.core.batch import Batch, DescriptionWrite, Job, Publication
 from startnummer.core.description import caption_name_key
-from startnummer.core.enums import Lang
+from startnummer.core.enums import Lang, Sport
 from startnummer.core.interfaces import EntryList
 from startnummer.core.models import CaptionNameOverride, RankingKind
 from startnummer.core.sports.athletics import AthleticsDiscipline
@@ -523,6 +523,17 @@ class RosterNameEdit(Input):
         if not value:
             raise ValueError("Enter a name")
         return value
+
+
+class RosterSourceInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    host: str
+    # The first sport is selected when a link to this host is entered.
+    sports: list[Sport]
+    link_help: str
+    example_url: str
+    file_type: Literal["HTML", "PDF"] | None
+    file_help: str | None
 
 
 class RosterPreview(BaseModel):

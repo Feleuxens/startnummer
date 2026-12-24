@@ -13,12 +13,9 @@ import httpx
 from PIL import Image
 
 from startnummer.adapters.db.store import Store
-from startnummer.adapters.entrylist.ergebnisse_leichtathletik_de import (
-    LeichtathletikDeEntryListParser,
-    UnsupportedRosterPage,
-)
 from startnummer.adapters.entrylist.raceresult import EventResults, RaceResultEvent, is_raceresult
 from startnummer.adapters.entrylist.resultoverview import result_discipline
+from startnummer.adapters.entrylist.sources import read_roster
 from startnummer.adapters.face.sessions import propagation_problem
 from startnummer.adapters.leafshutter import UploadExpired
 from startnummer.adapters.photo_dates import capture_time, modified_time
@@ -54,7 +51,6 @@ from startnummer.core.description import build_description
 from startnummer.core.entrytable import ATHLETE_AUTO, match_subject, trusted_bib_values
 from startnummer.core.enums import Lang, NameOrder, Source, Sport, Status
 from startnummer.core.errors import BlobNotFound
-from startnummer.core.interfaces import EntryList
 from startnummer.core.models import Athlete, Confident, Race, RankingKind, Subject
 from startnummer.core.pipeline import STRONG_BIB_CONFIDENCE
 from startnummer.core.record import Album, AnalysisRecord
@@ -135,7 +131,7 @@ class Services:
             allowed = False
         if not allowed:
             if roster:
-                raise WorkflowError("Use a supported roster URL, upload its HTML, or choose No roster.")
+                raise WorkflowError("Use a supported roster URL, upload its file, or choose No roster.")
             raise WorkflowError(
                 "The photo URL does not belong to the configured gallery. Check the album in the gallery."
             )
@@ -155,7 +151,7 @@ class Services:
                 return DownloadedSource(bytes(data), modified_time(response.headers.get("last-modified")))
         except httpx.HTTPError as exc:
             if roster:
-                raise WorkflowError("Could not open the roster page. Check the URL or upload the roster HTML.") from exc
+                raise WorkflowError("Could not open the roster page. Check the URL or upload the roster file.") from exc
             raise WorkflowError(
                 "Could not download the original. Check that it opens in the gallery, then retry."
             ) from exc
@@ -173,42 +169,24 @@ class Services:
     def _read_roster(self, roster_html, roster_url, name_order, sport=Sport.ATHLETICS):
         roster_url = (roster_url or "").strip() or None
         if roster_html is not None and roster_url:
-            raise ImportRejected("roster", "Choose only one roster source, Upload HTML or Supported URL.")
-        raceresult = is_raceresult(roster_url)
-        if roster_url and not raceresult:
-            try:
-                roster_html = self.fetch(roster_url, roster=True)
-            except WorkflowError as exc:
-                raise ImportRejected("roster", str(exc)) from exc
-        roster = EntryList(name_order=name_order)
-        if raceresult:
-            try:
-                roster = self._raceresult(roster_url).roster(name_order=name_order)
-            except WorkflowError as exc:
-                raise ImportRejected("roster", str(exc)) from exc
-            except ValueError as exc:
-                raise ImportRejected(
-                    "roster", "Could not read this event's lists on my.raceresult.com. Try again or choose No roster."
-                ) from exc
-        elif roster_html is not None:
-            try:
-                roster = LeichtathletikDeEntryListParser().parse_content(
-                    roster_html.decode("utf-8-sig"), name_order=name_order
-                )
-            except (UnsupportedRosterPage, UnicodeError) as exc:
-                raise ImportRejected(
-                    "roster", "Use a Competitoroverview or Resultoverview page, upload its HTML, or choose No roster."
-                ) from exc
-            except ValueError as exc:
-                raise ImportRejected(
-                    "roster",
-                    "Could not read the roster entries. Try the competition's other roster page or choose No roster.",
-                ) from exc
-        if (raceresult or roster_html is not None) and not roster.athletes:
+            raise ImportRejected("roster", "Choose only one roster source, a file or a supported URL.")
+        try:
+            roster = read_roster(
+                sport,
+                url=roster_url,
+                file=roster_html,
+                fetch=lambda address: self.fetch(address, roster=True),
+                name_order=name_order,
+            )
+        except WorkflowError as exc:
+            raise ImportRejected("roster", str(exc)) from exc
+        if (roster_url or roster_html is not None) and not roster.athletes:
             raise ImportRejected(
                 "roster", "This roster has no athlete entries. Choose a populated roster or No roster."
             )
-        bibs = [athlete.bib for athlete in roster.athletes if athlete.bib]
+        bibs = [
+            (athlete.club if roster.team_numbers else None, athlete.bib) for athlete in roster.athletes if athlete.bib
+        ]
         if len(set(bibs)) != len(bibs):
             raise ImportRejected(
                 "roster", "The roster contains duplicate bib numbers. Correct the roster or choose No roster."
@@ -395,7 +373,7 @@ class Services:
             name=(name or "").strip() or "New batch",
             sport=sport,
             meet_name=(meet_name or "").strip() or (roster.competition or "").strip() or None,
-            roster_source=roster_url or ("uploaded roster HTML" if roster_html is not None else None),
+            roster_source=roster_url or ("uploaded roster file" if roster_html is not None else None),
         )
         if import_id:
             album.id = import_id
@@ -636,9 +614,7 @@ class Services:
                     )
                 )
             if any(
-                subject.athlete
-                and (subject.athlete.value.name, subject.athlete.value.bib or None)
-                == (athlete.name, athlete.bib or None)
+                subject.athlete and subject.athlete.value.same_person(athlete)
                 for subject in photo.analysis.record.subjects
             ):
                 raise WorkflowError(
@@ -785,15 +761,17 @@ class Services:
         if "roster_index" in fields:
             if correction.roster_index is None or not 0 <= correction.roster_index < len(batch.roster.athletes):
                 raise WorkflowError("Choose a person from this batch's roster")
-            subject.athlete = Confident[Athlete](
-                value=batch.roster.athletes[correction.roster_index], confidence=1, source=Source.MANUAL
-            )
+            athlete = batch.roster.athletes[correction.roster_index].wearing(bib.value for bib in subject.bibs)
+            subject.athlete = Confident[Athlete](value=athlete, confidence=1, source=Source.MANUAL)
         elif "roster_bib" in fields:
             if not correction.roster_bib:
                 raise WorkflowError("Select a roster athlete")
-            athlete = batch.roster.by_bib(correction.roster_bib)
-            if athlete is None:
+            found = batch.roster.with_number(correction.roster_bib)
+            if not found:
                 raise WorkflowError("Roster athlete not found")
+            if len(found) > 1:
+                raise WorkflowError("Several people have this number; choose the person from the roster")
+            athlete = found[0].wearing([correction.roster_bib])
             subject.athlete = Confident[Athlete](value=athlete, confidence=1, source=Source.MANUAL)
         elif "athlete_name" in fields:
             if not correction.athlete_name or not correction.athlete_name.strip():
@@ -829,7 +807,7 @@ class Services:
                 raise WorkflowError("Choose a supported discipline") from exc
             record.event.custom_kind = record.event.custom_label = None
         else:
-            raise WorkflowError("This discipline editor supports athletics and running")
+            raise WorkflowError("Handball albums have no disciplines")
         record.event.discipline = (
             Confident[value_type](
                 value=discipline,
@@ -977,8 +955,10 @@ class Services:
     @staticmethod
     def _assign_face_name(photo, subject_index, athlete, name_overrides=None, album=None):
         record = photo.analysis.record
+        # A player who changed jerseys keeps the number visible in this photo.
+        worn = athlete.wearing(bib.value for bib in record.subjects[subject_index].bibs)
         record.subjects[subject_index].athlete = Confident[Athlete](
-            value=athlete.model_copy(deep=True),
+            value=worn.model_copy(deep=True),
             confidence=1,
             source=Source.MANUAL,
             note="Name confirmed from a matching face in this batch",
@@ -1035,9 +1015,9 @@ class Services:
         source_bibs, source_warnings = self._propagation_bibs(
             source.analysis.record.subjects[request.source.subject], batch.roster
         )
-        if len(source_bibs) > 1 or (identity.value.bib and source_bibs and identity.value.bib not in source_bibs):
+        if len(source_bibs) > 1 or (identity.value.bib and source_bibs and not identity.value.numbers & source_bibs):
             raise Conflict("Resolve conflicting bib and name evidence in the source photo before propagating")
-        expected_bib = identity.value.bib or next(iter(source_bibs), None)
+        expected_bibs = identity.value.numbers or source_bibs
         candidates = []
         group = source_face.get("group")
         for photo in batch.photos:
@@ -1055,7 +1035,10 @@ class Services:
                 replaces_tentative_name = False
                 reason = None
                 state = "eligible"
-                if subject.athlete is not None and subject.athlete.value == identity.value:
+                if subject.athlete is not None and (
+                    subject.athlete.value == identity.value
+                    or (batch.roster.team_numbers and subject.athlete.value.same_person(identity.value))
+                ):
                     reason = "This name is already assigned"
                     state = "already_named"
                 elif (
@@ -1071,7 +1054,7 @@ class Services:
                     for bib in subject.bibs
                 ):
                     reason = "Conflicting bib evidence; review individually"
-                elif expected_bib and target_bibs and expected_bib not in target_bibs:
+                elif expected_bibs and target_bibs and not expected_bibs & target_bibs:
                     reason = "Bib differs from the selected person; review individually"
                 elif photo.analysis.record.status is Status.FAILED:
                     reason = "Photo analysis failed; review individually"

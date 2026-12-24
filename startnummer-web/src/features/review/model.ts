@@ -56,6 +56,18 @@ export const matchesRosterQuery = (person: Schema['Athlete'], query: string) => 
 };
 export const rosterPersonLabel = (person: Schema['Athlete']) =>
   [person.bib, person.name, person.club].filter(Boolean).join(' · ');
+// People a shirt number can belong to; with team numbers, one in each team.
+export const numberChoices = (roster: Schema['EntryList'], subject: Schema['Subject']) => {
+  const match = subject.athlete;
+  if (!roster.team_numbers || (match && (match.source === 'manual' || match.confidence > 0.8)))
+    return [];
+  const numbers = new Set((subject.bibs ?? []).map((bib) => bib.value));
+  return (roster.athletes ?? [])
+    .map((person, index) => ({ person, index }))
+    .filter(({ person }) =>
+      [person.bib, ...(person.other_bibs ?? [])].some((number) => number && numbers.has(number)),
+    );
+};
 export const emptyFaces: FaceView = {
   available: false,
   session_id: null,
