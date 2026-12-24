@@ -55,6 +55,7 @@ does not match them to existing images by filename.
 | Back up or recover saved work                 | [Backups](docs/backups.md)             |
 | Choose an accelerator or install natively     | [Device profiles](docs/devices.md)     |
 | Choose or compare models and thresholds       | [Models](docs/models.md)               |
+| Find the best settings on reviewed albums     | [Tuning](docs/tuning.md)               |
 | Choose an image tag or publish a release      | [Container releases](docs/releases.md) |
 | Run the app locally and contribute            | [Development](docs/development.md)     |
 | Understand persistence and face-data handling | [Architecture](docs/architecture.md)   |

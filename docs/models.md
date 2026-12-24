@@ -83,3 +83,4 @@ photos the model was trained on. RTMO's authors advise checking the terms of its
 datasets, and the sources of SFace's and AuraFace's training photos are not published in detail.
 
 The starting thresholds of the replacement models have not been tuned on real albums.
+To find better ones automatically, [tune them on your albums](tuning.md).

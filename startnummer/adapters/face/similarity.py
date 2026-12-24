@@ -20,6 +20,13 @@ class FacePairs:
         self._faces = faces
         self._pairs = sorted(_similar(faces, floor), reverse=True)
 
+    def forget_embeddings(self) -> list[Embedding]:
+        """Replace the embeddings by placeholders, one per face, that find the same pairs."""
+        placeholders = [[float(row)] for row in range(len(self._faces))]
+        self._row = {id(placeholder): row for row, placeholder in enumerate(placeholders)}
+        self._faces = [(photo, placeholders[row]) for row, (photo, _) in enumerate(self._faces)]
+        return placeholders
+
     def __call__(self, items: Sequence[FaceItem], min_similarity: float) -> list[SimilarPair]:
         owner = {self._row[id(embedding)]: i for i, item in enumerate(items) for embedding in item.embeddings}
         found = []

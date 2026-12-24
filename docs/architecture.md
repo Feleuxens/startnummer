@@ -18,6 +18,7 @@ Dependencies point inward: `app` → `adapters` → `core`. Import-linter checks
 | `app/worker.py` and `app/inference.py`            | Durable queue, disposable inference, and temporary review sessions        |
 | `core/analysis_setup.py`                          | Selectable models, their licenses, and thresholds                         |
 | `app/model_tests.py`, `app/model_test_worker.py`  | Model comparisons on a saved album                                        |
+| `app/tune.py` and `core/tuning.py`                | Unattended search for the best settings on a backup                       |
 | `app/integrations.py` and `adapters/chevereto.py` | Connection snapshots, gallery routing, and Chevereto SQL                  |
 | `adapters/leafshutter.py`                         | Leafshutter API imports and conditional description updates               |
 | `startnummer-web/`                                | Astro/React workspace and review UI                                       |
@@ -116,8 +117,8 @@ for tmpfs and swap configuration.
 
 ### Model tests
 
-A model test is the one exception to discarding embeddings when inference ends. It never
-gives them to the queue worker, the API, or the database:
+Model tests and [tuning](#tuning) are the exceptions to discarding embeddings when inference
+ends. A model test never gives them to the queue worker, the API, or the database:
 
 1. Each selected model runs over the album in its own disposable process, which exits
    before the next one starts. It uses the lowest allowed thresholds.
@@ -135,6 +136,17 @@ Shutdown ends it too, and the parent-lifetime guard covers a worker crash.
 `sn_model_tests` keeps the settings, counts, and timings. Results for individual photos
 are shown while the test is open and never saved. Backups include the table; restoring
 closes any test that was active. The counts stay when the album is deleted.
+
+### Tuning
+
+`startnummer tune` works on a backup, outside any installation. It unpacks the photos into a
+temporary folder and removes them when it ends. Each model reads all albums in its own disposable
+process and sends the readings through pipes to one process per album. That process compares
+the faces, keeps only the similarities, and drops the embeddings. It returns counts, and names
+for the list of disputed people. All of it stays in memory and ends with the command.
+
+`core/tuning.py` holds the search and works on counts only. Reports for sharing contain no names,
+photos, or album titles.
 
 ## Resolve identities conservatively
 

@@ -27,6 +27,8 @@ from startnummer.app.backup import backup, inspect_backup, restore
 from startnummer.app.operations import database_healthy, worker_health
 from startnummer.app.processes import process_identity
 from startnummer.app.settings import Settings, required_setting
+from startnummer.app.tune import add_arguments as add_tuning_arguments
+from startnummer.app.tune import main as tune
 from startnummer.core.batch import WorkflowError, now
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -285,6 +287,7 @@ def parser():
     recover.add_argument("source", type=Path)
     recover.add_argument("--database-url", required=True, help="Dedicated empty PostgreSQL or SQLite destination")
     recover.add_argument("--blob-root", type=Path, required=True, help="Empty photo storage destination")
+    add_tuning_arguments(sub.add_parser("tune", help="Tune models and thresholds on the reviewed albums of a backup"))
     return result
 
 
@@ -295,6 +298,8 @@ def main(argv=None):
         if args.command == "verify-backup":
             print(json.dumps(inspect_backup(args.source), indent=2))
             return
+        if args.command == "tune":
+            raise SystemExit(tune(args))
         if args.command == "migrate":
             url = required_setting("STARTNUMMER_DATABASE_URL")
             try:
