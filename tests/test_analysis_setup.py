@@ -12,6 +12,7 @@ from startnummer.core.analysis_setup import (
     FACE_SIMILARITY,
     LOWEST,
     MODELS,
+    PRESETS,
     AnalysisSetup,
     FaceModel,
     NumberModel,
@@ -49,6 +50,20 @@ def test_defaults_are_the_values_used_before_they_were_configurable():
 def test_every_model_is_described_and_every_replacement_allows_commercial_use():
     assert {model.id for model in MODELS} == {*PersonModel, *FaceModel, *NumberModel}
     assert {m.id for m in MODELS if not m.commercial_use} == {PersonModel.YOLO11N, FaceModel.BUFFALO_L}
+
+
+def test_presets_are_valid_setups_and_one_allows_commercial_use():
+    allowed = {model.id for model in MODELS if model.commercial_use}
+    for preset in PRESETS:
+        setup = AnalysisSetup.model_validate(preset.model_dump(exclude={"id", "label"}))
+        # Choosing the same models one by one gives the same values for each model.
+        picked = AnalysisSetup().using(setup.person_model, setup.face_model, setup.number_model)
+        # The models of the starting setup keep the values in use.
+        if setup.face_model is not FaceModel.BUFFALO_L:
+            assert picked.thresholds.face_similarity == setup.thresholds.face_similarity
+        assert picked.thresholds.person_confidence == setup.thresholds.person_confidence
+    commercial = next(preset for preset in PRESETS if preset.id == "commercial")
+    assert {commercial.person_model, commercial.face_model, commercial.number_model} <= allowed
 
 
 def test_each_model_keeps_its_own_thresholds():

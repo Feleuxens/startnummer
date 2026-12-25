@@ -120,7 +120,7 @@ test('models keep their own thresholds and show their license', async ({ page })
   await similarity.fill('0.5');
   await expect(section).toContainText('Non-commercial research only');
   await section.getByLabel('Recognizing faces').selectOption('yunet-sface');
-  await expect(similarity).toHaveValue('0.36');
+  await expect(similarity).toHaveValue('0.59');
   await expect(section).toContainText('License: MIT + Apache-2.0');
   await section.screenshot({ path: 'test-results/models-settings.png' });
   await section.getByRole('button', { name: 'Save models and thresholds', exact: true }).click();
@@ -133,4 +133,37 @@ test('models keep their own thresholds and show their license', async ({ page })
   page.once('dialog', (dialog) => dialog.dismiss());
   await page.getByRole('button', { name: 'Model tests', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Administration', exact: true })).toBeVisible();
+});
+
+test('presets fill in tuned values that can still be changed', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'Administration', exact: true }).click();
+  const section = page.getByRole('region', { name: 'Models and thresholds', exact: true });
+  const preset = section.getByLabel('Preset');
+  const height = section.getByLabel('Smallest face height (pixels)', { exact: true });
+  const shirts = section.getByLabel('Shirt colour similarity', { exact: true });
+  await expect(preset.locator('option:checked')).toHaveText('Own combination');
+  await shirts.fill('0.6');
+
+  await preset.selectOption('Best result');
+  await expect(section.getByLabel('Finding people')).toHaveValue('rtmo-m');
+  await expect(height).toHaveValue('201');
+  await preset.selectOption('Commercial use');
+  await expect(section.getByLabel('Finding people')).toHaveValue('rtmo-s');
+  await expect(section.getByLabel('Recognizing faces')).toHaveValue('yunet-sface');
+  await expect(section).not.toContainText('Non-commercial');
+  await expect(shirts).toHaveValue('0.6');
+  await section.screenshot({ path: 'test-results/models-preset.png' });
+  await section.getByRole('button', { name: 'Save models and thresholds', exact: true }).click();
+  await expect(section.getByRole('status')).toContainText('Models and thresholds saved.');
+  await expect(preset.locator('option:checked')).toHaveText('Commercial use');
+
+  await height.fill('120');
+  await expect(preset.locator('option:checked')).toHaveText('Own combination');
+  await section.getByRole('button', { name: 'Save models and thresholds', exact: true }).click();
+  await expect(section.getByRole('status')).toContainText('Models and thresholds saved.');
+  await page.reload();
+  await page.getByRole('button', { name: 'Administration', exact: true }).click();
+  await expect(height).toHaveValue('120');
+  await expect(section.getByLabel('Finding people')).toHaveValue('rtmo-s');
 });

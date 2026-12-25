@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints,
 
 from startnummer.adapters.runtime import Backend
 from startnummer.app.settings import DEFAULT_MAX_CONCURRENT_JOBS
-from startnummer.core.analysis_setup import AnalysisSetup, ModelInfo
+from startnummer.core.analysis_setup import AnalysisSetup, ModelInfo, Preset
 from startnummer.core.batch import Batch, DescriptionWrite, Job, Publication
 from startnummer.core.description import caption_name_key
 from startnummer.core.enums import Lang, Sport
@@ -343,8 +343,9 @@ class ThresholdRange(BaseModel):
 class AnalysisOptions(AnalysisSettings):
     models: list[ModelInfo]
     ranges: dict[str, ThresholdRange]
-    # Untested starting points for each model's own thresholds.
+    # Starting points for each model's own thresholds.
     defaults: dict[str, dict[str, float]]
+    presets: list[Preset]
 
 
 class CaptionNames(Input):

@@ -1361,6 +1361,8 @@ export interface components {
                     [key: string]: number;
                 };
             };
+            /** Presets */
+            presets: components["schemas"]["Preset"][];
         };
         /** AnalysisRecord */
         AnalysisRecord: {
@@ -2705,6 +2707,30 @@ export interface components {
              * @default
              */
             category: string;
+        };
+        /**
+         * Preset
+         * @description Models with the values they were tuned with together.
+         */
+        Preset: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            person_model: components["schemas"]["PersonModel"];
+            face_model: components["schemas"]["FaceModel"];
+            number_model: components["schemas"]["NumberModel"];
+            /**
+             * Face Image Size
+             * @enum {integer}
+             */
+            face_image_size: 640 | 960 | 1280;
+            /** Number Image Size */
+            number_image_size: number;
+            /** Thresholds */
+            thresholds: {
+                [key: string]: number;
+            };
         };
         /** PropagationApply */
         PropagationApply: {

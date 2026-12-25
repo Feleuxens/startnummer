@@ -90,10 +90,11 @@ MODELS = (
 )
 
 # Confidence and similarity scales differ between models, so each keeps its own value.
-# Only yolo11n-pose and buffalo_l have been used on real albums.
-PERSON_CONFIDENCE = {PersonModel.YOLO11N: 0.25, PersonModel.RTMO_S: 0.3, PersonModel.RTMO_M: 0.3}
-FACE_CONFIDENCE = {FaceModel.BUFFALO_L: 0.7, FaceModel.YUNET_AURAFACE: 0.7, FaceModel.YUNET_SFACE: 0.7}
-FACE_SIMILARITY = {FaceModel.BUFFALO_L: 0.45, FaceModel.YUNET_AURAFACE: 0.45, FaceModel.YUNET_SFACE: 0.36}
+# These come from tuning on real albums, mostly track and field, and are used when switching to a
+# model. An installation that never saved a setup keeps the values in Thresholds.
+PERSON_CONFIDENCE = {PersonModel.YOLO11N: 0.8, PersonModel.RTMO_S: 0.29, PersonModel.RTMO_M: 0.51}
+FACE_CONFIDENCE = {FaceModel.BUFFALO_L: 0.72, FaceModel.YUNET_AURAFACE: 0.58, FaceModel.YUNET_SFACE: 0.64}
+FACE_SIMILARITY = {FaceModel.BUFFALO_L: 0.42, FaceModel.YUNET_AURAFACE: 0.44, FaceModel.YUNET_SFACE: 0.59}
 
 
 class Thresholds(BaseModel):
@@ -124,6 +125,59 @@ LOWEST = Thresholds(
 DEFAULT_THRESHOLDS = Thresholds()
 
 FaceImageSize = Literal[640, 960, 1280]
+
+
+class Preset(BaseModel):
+    """Models with the values they were tuned with together."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+    id: str
+    label: str
+    person_model: PersonModel
+    face_model: FaceModel
+    number_model: NumberModel
+    face_image_size: FaceImageSize
+    number_image_size: int
+    # Only tuned values. Shirt colours are missing, as no team match was tuned.
+    thresholds: dict[str, float]
+
+
+PRESETS = (
+    Preset(
+        id="best",
+        label="Best result",
+        person_model=PersonModel.RTMO_M,
+        face_model=FaceModel.BUFFALO_L,
+        number_model=NumberModel.PPOCR_SMALL,
+        face_image_size=960,
+        number_image_size=1600,
+        thresholds={
+            "person_confidence": 0.51,
+            "face_confidence": 0.72,
+            "face_height": 201,
+            "face_similarity": 0.42,
+            "number_reading": 0.95,
+            "number_confidence": 0.62,
+        },
+    ),
+    Preset(
+        id="commercial",
+        label="Commercial use",
+        person_model=PersonModel.RTMO_S,
+        face_model=FaceModel.YUNET_SFACE,
+        number_model=NumberModel.PPOCR_SMALL,
+        face_image_size=1280,
+        number_image_size=1600,
+        thresholds={
+            "person_confidence": 0.29,
+            "face_confidence": 0.64,
+            "face_height": 207,
+            "face_similarity": 0.59,
+            "number_reading": 0.95,
+            "number_confidence": 0.79,
+        },
+    ),
+)
 
 
 class AnalysisSetup(BaseModel):

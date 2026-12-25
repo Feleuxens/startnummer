@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { message } from '../../api/client';
 import ThresholdFields from './ThresholdFields';
-import { getOptions, saveSetup, selectModels } from './model';
+import { applyPreset, getOptions, matchesPreset, saveSetup, selectModels } from './model';
 import type { Choice, Options, Setup } from './model';
 
 const choices: { field: keyof Choice; task: string; label: string }[] = [
@@ -79,6 +79,30 @@ export default function AnalysisSettings({ onDirty }: { onDirty: (dirty: boolean
           }}
         >
           <fieldset disabled={busy}>
+            <label>
+              Preset
+              <select
+                value={options.presets.find((preset) => matchesPreset(setup, preset))?.id ?? ''}
+                aria-describedby="help-preset"
+                onChange={(event) => {
+                  const preset = options.presets.find((entry) => entry.id === event.target.value);
+                  if (preset) edit(applyPreset(options, setup, preset));
+                }}
+              >
+                <option value="" disabled>
+                  Own combination
+                </option>
+                {options.presets.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+              <small id="help-preset">
+                Fills in tuned models, photo sizes, and thresholds. Change anything below to make
+                your own combination.
+              </small>
+            </label>
             {choices.map(({ field, task, label }) => {
               const model = options.models.find((entry) => entry.id === setup[field]);
               return (

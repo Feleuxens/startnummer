@@ -3576,6 +3576,13 @@
             },
             "type": "object",
             "title": "Defaults"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "type": "array",
+            "title": "Presets"
           }
         },
         "additionalProperties": false,
@@ -3585,7 +3592,8 @@
           "setup",
           "models",
           "ranges",
-          "defaults"
+          "defaults",
+          "presets"
         ],
         "title": "AnalysisOptions"
       },
@@ -7110,6 +7118,60 @@
         ],
         "title": "Placing",
         "description": "A published rank. Results stay separate from the roster, linked by bib."
+      },
+      "Preset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "person_model": {
+            "$ref": "#/components/schemas/PersonModel"
+          },
+          "face_model": {
+            "$ref": "#/components/schemas/FaceModel"
+          },
+          "number_model": {
+            "$ref": "#/components/schemas/NumberModel"
+          },
+          "face_image_size": {
+            "type": "integer",
+            "enum": [
+              640,
+              960,
+              1280
+            ],
+            "title": "Face Image Size"
+          },
+          "number_image_size": {
+            "type": "integer",
+            "title": "Number Image Size"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Thresholds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "person_model",
+          "face_model",
+          "number_model",
+          "face_image_size",
+          "number_image_size",
+          "thresholds"
+        ],
+        "title": "Preset",
+        "description": "Models with the values they were tuned with together."
       },
       "PropagationApply": {
         "properties": {

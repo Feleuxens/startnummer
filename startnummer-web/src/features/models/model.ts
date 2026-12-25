@@ -4,6 +4,7 @@ import type { Schema } from '../../api/types';
 export type Options = Schema['AnalysisOptions'];
 export type Setup = Schema['AnalysisSetup-Output'];
 export type Thresholds = Schema['Thresholds-Output'];
+export type Preset = Schema['Preset'];
 export type ModelTest = Schema['ModelTest'];
 export type TestedSetup = Schema['TestedSetup'];
 export type Evaluation = Schema['EvaluationResult'];
@@ -90,6 +91,28 @@ export function selectModels(options: Options, setup: Setup, choice: Partial<Cho
   delete saved[next.face_model];
   return { ...next, thresholds, saved };
 }
+
+/** Fill in a preset. Values it doesn’t cover stay as they are. */
+export function applyPreset(options: Options, setup: Setup, preset: Preset): Setup {
+  const { person_model, face_model, number_model, face_image_size, number_image_size } = preset;
+  const next = selectModels(options, setup, { person_model, face_model, number_model });
+  return {
+    ...next,
+    face_image_size,
+    number_image_size,
+    thresholds: { ...next.thresholds, ...preset.thresholds },
+  };
+}
+
+export const matchesPreset = (setup: Setup, preset: Preset) =>
+  setup.person_model === preset.person_model &&
+  setup.face_model === preset.face_model &&
+  setup.number_model === preset.number_model &&
+  setup.face_image_size === preset.face_image_size &&
+  setup.number_image_size === preset.number_image_size &&
+  Object.entries(preset.thresholds).every(
+    ([name, value]) => setup.thresholds[name as ThresholdName] === value,
+  );
 
 export const getOptions = async () => unwrap(await api.GET('/api/admin/analysis'));
 export const saveSetup = async (revision: number, setup: Setup) =>

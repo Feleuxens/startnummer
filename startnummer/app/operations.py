@@ -24,6 +24,7 @@ from startnummer.core.analysis_setup import (
     LOWEST,
     MODELS,
     PERSON_CONFIDENCE,
+    PRESETS,
     Thresholds,
 )
 
@@ -58,6 +59,7 @@ def analysis_options(store, owner_id):
     return AnalysisOptions(
         **analysis_setup(store, owner_id).model_dump(),
         models=list(MODELS),
+        presets=list(PRESETS),
         ranges={
             name: ThresholdRange(
                 minimum=getattr(LOWEST, name),

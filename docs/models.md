@@ -60,9 +60,22 @@ To try other thresholds after that, start it again.
 
 ## Change the default
 
-Open **Administration → Models and thresholds**. Each model keeps its own detection and
-similarity values, because the same number means something different for another model.
-Changes apply to albums analyzed afterwards. An analyzed album shows which models it used.
+Open **Administration → Models and thresholds** and choose a **Preset**:
+
+| Preset         | Models                                | Choose it for                                     |
+| -------------- | ------------------------------------- | ------------------------------------------------- |
+| Best result    | RTMO-m, buffalo_l, PP-OCRv6 small     | The fewest corrections; not for commercial use    |
+| Commercial use | RTMO-s, YuNet + SFace, PP-OCRv6 small | Commercial use; expect to add more people by hand |
+
+A preset fills in the models, photo sizes, and thresholds, and keeps your shirt colour
+values. Choose **Save models and thresholds** to use it. For your own combination, change any
+model or value; the preset then shows **Own combination**.
+
+Presets suggest only confident names. If too many people are missing, lower **Smallest face
+height** and **Number reading confidence**.
+
+Each model keeps its own detection and similarity values, because the same number means
+something different for another model. Changes apply to albums analyzed afterwards. An analyzed album shows which models it used.
 
 The device for normal analysis is set on the worker; see [Device profiles](devices.md).
 
@@ -77,10 +90,12 @@ The device for normal analysis is set on the worker; see [Device profiles](devic
 | YuNet + SFace         | Faces   | MIT + Apache-2.0             | Yes                                     |
 | PP-OCRv6              | Numbers | Apache-2.0                   | Yes                                     |
 
-YOLO11n pose and buffalo_l are the defaults. Choose replacements for both if you need
-commercial use. A license covers the model file; it doesn't prove the rights to the
-photos the model was trained on. RTMO's authors advise checking the terms of its training
-datasets, and the sources of SFace's and AuraFace's training photos are not published in detail.
+A new installation starts with YOLO11n pose and buffalo_l. Choose the **Commercial use** preset,
+or replace both yourself, if you need commercial use. A license covers the model file; it doesn't
+prove the rights to the photos the model was trained on. RTMO's authors advise checking the terms
+of its training datasets, and the sources of SFace's and AuraFace's training photos are not
+published in detail.
 
-The starting thresholds of the replacement models have not been tuned on real albums.
-To find better ones automatically, [tune them on your albums](tuning.md).
+The presets and each model's starting values were tuned on real albums, mostly track and
+field. Other sports, cameras, and distances may need different ones; to find them
+automatically, [tune them on your albums](tuning.md).
