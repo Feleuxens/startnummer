@@ -48,6 +48,19 @@ the search tries models, thresholds, and photo sizes for up to three hours; chan
 `--hours`. Ctrl+C during the search ends it early and still writes the report. A crash
 or restart means starting again, because face data is never saved.
 
+### Use only some albums
+
+Every run, including the check, writes `report/albums.csv` with a number for each album. Choose
+albums whose captions you reviewed carefully, from at least four different events so that some can
+be kept for the final check. Add their numbers to the command:
+
+```sh
+--albums 1-3,15-30
+```
+
+Use a new output folder to keep the earlier report. The numbers belong to this backup; after
+creating another one, run the check again to get the new list.
+
 ## 4. Read the report
 
 `report/report.md` shows the best settings next to your current ones. **Cost** is the work

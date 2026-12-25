@@ -5,6 +5,7 @@ tries setups on them; it drops the embeddings as soon as it has compared the fac
 process sees only counts, and names for the list of photos to check.
 """
 
+import argparse
 import csv
 import json
 import math
@@ -58,7 +59,7 @@ from startnummer.core.tuning import (
 )
 from startnummer.core.types import OcrResult
 
-NUMBER_SIZES = (1600, 2500, 4000)
+NUMBER_SIZES = (1600, 2500)
 CACHE_MB = 2048
 CHECK_PHOTOS = 3
 MAX_DISPUTED = 200
@@ -92,6 +93,7 @@ class AlbumPlan(NamedTuple):
     photos: list[tuple[str, str, str]]  # ID, content hash, file name
     references: list[Reference | None]
     paths: list[str]
+    number: int  # in albums.csv and the report; stays the same when only some albums are used
 
 
 def variants_of(setup: AnalysisSetup) -> dict[Task, Variant]:
@@ -486,11 +488,34 @@ def unpack(archive: Path, directory: Path, answers) -> tuple[list[AlbumPlan], li
                     [(str(photo.id), photo.content_hash, photo.display_name) for photo in batch.photos],
                     references,
                     [str(blobs._path(owner, photo.blob_key)) for photo in batch.photos],
+                    len(plans) + 1,
                 )
             )
         return plans, skipped, analysis_setup(store, owner).setup
     finally:
         engine.dispose()
+
+
+def album_numbers(text: str) -> set[int]:
+    """Read a selection such as 1,3,15-30."""
+    chosen: set[int] = set()
+    for part in text.split(","):
+        first, dash, last = (piece.strip() for piece in part.partition("-"))
+        if not (first.isdecimal() and (last.isdecimal() if dash else True)):
+            raise argparse.ArgumentTypeError("use the numbers in albums.csv, such as 1,3,15-30")
+        low, high = int(first), int(last or first)
+        if not 1 <= low <= high <= 100_000:
+            raise argparse.ArgumentTypeError(f"{part.strip()!r} is not a valid range")
+        chosen.update(range(low, high + 1))
+    return chosen
+
+
+def select(plans: list[AlbumPlan], numbers: set[int] | None) -> list[AlbumPlan]:
+    if numbers is None:
+        return plans
+    if unknown := sorted(numbers - {plan.number for plan in plans}):
+        raise WorkflowError(f"No album has the number {unknown[0]}; choose from 1 to {len(plans)} in albums.csv")
+    return [plan for plan in plans if plan.number in numbers]
 
 
 def shorten(plan: AlbumPlan, photos: int) -> AlbumPlan:
@@ -515,6 +540,7 @@ def tune(
     *,
     backend: str = "auto",
     answers: Path | None = None,
+    numbers: set[int] | None = None,
     hours: float = 3.0,
     check: bool = False,
     work_directory: Path | None = None,
@@ -532,10 +558,14 @@ def tune(
         plans, skipped, current = unpack(archive, Path(directory), _answers(answers))
         if not plans:
             raise WorkflowError("No album in this backup has both a roster and approved photos")
+        available, plans = plans, select(plans, numbers)
+        _write_albums(output, available, plans, skipped)
         if check:
             plans = [shorten(plans[0], CHECK_PHOTOS)]
         photos = sum(len(plan.photos) for plan in plans)
         say(f"{len(plans)} albums with {photos} photos; {len(skipped)} without a roster or approved photos skipped")
+        if len(plans) < len(available) and not check:
+            say(f"{len(available) - len(plans)} albums left out by --albums")
         face_sizes = sorted({*FACE_SIZES, current.face_image_size})
         number_sizes = sorted({*NUMBER_SIZES, current.number_image_size})
         albums = Albums(plans)
@@ -550,7 +580,20 @@ def tune(
             if not starts:
                 raise WorkflowError("No combination of models could run; see the errors above")
             _search_and_report(
-                albums, starts, current, space, speed, failed, skipped, output, costs, hours, explore, refine, stopped
+                albums,
+                starts,
+                current,
+                space,
+                speed,
+                failed,
+                skipped,
+                output,
+                costs,
+                hours,
+                explore,
+                refine,
+                stopped,
+                len(available) - len(plans),
             )
         finally:
             albums.close()  # Ends the processes holding face data.
@@ -594,7 +637,7 @@ def _starts(current, failed):
 
 
 def _search_and_report(
-    albums, starts, current, space, speed, failed, skipped, output, costs, hours, explore, refine, stopped
+    albums, starts, current, space, speed, failed, skipped, output, costs, hours, explore, refine, stopped, left_out
 ):
     events = [plan.event for plan in albums.plans]
     held = hold_out(events)
@@ -631,9 +674,23 @@ def _search_and_report(
     never = sum(albums.ask("never_found"))
     disputed = _disputed(albums, setups)
     write_report(
-        output, chosen, counts, rows, unseen, events, held, speed, failed, len(skipped), never, disputed, costs
+        output,
+        chosen,
+        counts,
+        rows,
+        unseen,
+        events,
+        [plan.number for plan in albums.plans],
+        held,
+        speed,
+        failed,
+        len(skipped),
+        left_out,
+        never,
+        disputed,
+        costs,
     )
-    _write_private(output, albums.plans, skipped, disputed, len(setups))
+    _write_disputed(output, albums.plans, disputed, len(setups))
     say(f"Finished. Read {output / 'report.md'}")
 
 
@@ -651,7 +708,23 @@ def _milliseconds(setup, speed):
     return sum(speed[variant] for variant in variants_of(setup).values())
 
 
-def write_report(output, chosen, counts, rows, unseen, events, held, speed, failed, skipped, never, disputed, costs):
+def write_report(
+    output,
+    chosen,
+    counts,
+    rows,
+    unseen,
+    events,
+    numbers,
+    held,
+    speed,
+    failed,
+    skipped,
+    left_out,
+    never,
+    disputed,
+    costs,
+):
     """Counts and settings only; albums are numbered, so the report can be shared."""
     current = counts.get("Your current setup")
     lines = [
@@ -735,11 +808,13 @@ def write_report(output, chosen, counts, rows, unseen, events, held, speed, fail
             f"{c.correct} / {c.missed} / {c.wrong} / {c.background}" for c in (counts[name][index] for name in chosen)
         ]
         used = "Final check" if index in held else "Tuning"
-        lines.append(f"| {index + 1} | {used} | " + " | ".join(cells) + " |")
+        lines.append(f"| {numbers[index]} | {used} | " + " | ".join(cells) + " |")
     lines += ["", "## Limits", ""]
     lines.append(f"- {never} people in approved captions were found by no attempt. No threshold can fix those.")
     lines.append(f"- {len(disputed)} people were named by at least half of the setups but are not in the caption.")
     lines.append(f"- {skipped} albums were skipped, as they have no roster or no approved photos.")
+    if left_out:
+        lines.append(f"- {left_out} albums were left out by your selection.")
     lines += [f"- {LABELS[model]} could not run: {error}" for model, error in failed.items()]
     (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     data = {
@@ -751,7 +826,8 @@ def write_report(output, chosen, counts, rows, unseen, events, held, speed, fail
             }
             for name, setup in chosen.items()
         },
-        "final_check": [index + 1 for index in final],
+        "albums": numbers,
+        "final_check": [numbers[index] for index in final],
     }
     (output / "report.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -766,21 +842,27 @@ def _cell(value):
     return "'" + text if text.startswith(("=", "+", "-", "@")) else text
 
 
-def _write_private(output, plans, skipped, disputed, setups):
-    """Files with names, for the photographer only."""
+def _private(output, name):
+    """A file with names, for the photographer only."""
+    path = output / name
+    path.touch(mode=0o600)
+    path.chmod(0o600)
+    return path.open("w", newline="", encoding="utf-8-sig")
 
-    def private(name):
-        path = output / name
-        path.touch(mode=0o600)
-        path.chmod(0o600)
-        return path.open("w", newline="", encoding="utf-8-sig")
 
-    with private("albums.csv") as target:
+def _write_albums(output, available, chosen, skipped):
+    used = {plan.number for plan in chosen}
+    with _private(output, "albums.csv") as target:
         rows = csv.writer(target)
-        rows.writerow(["number", "album"])
-        rows.writerows((index, _cell(plan.album.name)) for index, plan in enumerate(plans, 1))
-        rows.writerows(("skipped", _cell(name)) for name in skipped)
-    with private("check-these.csv") as target:
+        rows.writerow(["number", "album", "used"])
+        rows.writerows(
+            (plan.number, _cell(plan.album.name), "yes" if plan.number in used else "no") for plan in available
+        )
+        rows.writerows(("skipped", _cell(name), "no") for name in skipped)
+
+
+def _write_disputed(output, plans, disputed, setups):
+    with _private(output, "check-these.csv") as target:
         rows = csv.writer(target)
         rows.writerow(["answer", "album", "photo", "name", "number", "club", "named by", "photo_id"])
         for index, photo, name, number, club, times in disputed:
@@ -797,6 +879,9 @@ def add_arguments(parser):
     parser.add_argument("--backend", default="auto", choices=("auto", "cpu", "openvino", "cuda", "apple"))
     parser.add_argument("--check", action="store_true", help=f"Only try every model on {CHECK_PHOTOS} photos")
     parser.add_argument("--answers", type=Path, help="check-these.csv from an earlier run, with your answers")
+    parser.add_argument(
+        "--albums", type=album_numbers, help="Use only these albums, by their number in albums.csv, such as 1,3,15-30"
+    )
     parser.add_argument("--hours", type=float, default=3.0, help="Longest search after the models finish")
     parser.add_argument("--work-directory", type=Path, help="Where to unpack the photos temporarily")
 
@@ -816,6 +901,7 @@ def main(args) -> int:
             args.output,
             backend=args.backend,
             answers=args.answers,
+            numbers=args.albums,
             hours=args.hours,
             check=args.check,
             work_directory=args.work_directory,

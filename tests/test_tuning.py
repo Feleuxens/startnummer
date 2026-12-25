@@ -1,5 +1,6 @@
 """The search for good settings, and the unattended command around it."""
 
+import argparse
 import csv
 import json
 import random
@@ -193,11 +194,34 @@ def test_tunes_on_a_backup_and_writes_a_report_without_names(archive, tmp_path):
     assert (output / "albums.csv").stat().st_mode & 0o077 == 0
 
 
+def test_uses_only_the_selected_albums_and_keeps_their_numbers(archive, tmp_path):
+    output = tmp_path / "report"
+    run(archive, output, tmp_path, numbers={2, 4, 5})
+    data = json.loads((output / "report.json").read_text())
+    assert data["albums"] == [2, 4, 5]
+    assert all(len(chosen["albums"]) == 3 for chosen in data["setups"].values())
+    report = (output / "report.md").read_text()
+    assert "| 5 | Tuning |" in report and "| 1 | Tuning |" not in report
+    assert "2 albums were left out by your selection" in report
+    albums = list(csv.DictReader((output / "albums.csv").open(encoding="utf-8-sig")))
+    assert [row["used"] for row in albums] == ["no", "yes", "no", "yes", "yes", "no"]
+    with pytest.raises(WorkflowError, match="number 6"):
+        run(archive, output, tmp_path, numbers={1, 6})
+
+
+def test_reads_an_album_selection():
+    assert command.album_numbers("1, 3,15-17") == {1, 3, 15, 16, 17}
+    for wrong in ("", "0", "3-1", "1,,2", "one", "-3", "2-"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            command.album_numbers(wrong)
+
+
 def test_check_tries_every_model_quickly(archive, tmp_path, capsys):
     assert run(archive, tmp_path / "report", tmp_path, check=True) is False
     printed = capsys.readouterr().out
     assert "RTMO-m" in printed and "Failed" in printed
     assert not (tmp_path / "report/report.md").exists()
+    assert "Secret album 0" in (tmp_path / "report/albums.csv").read_text(encoding="utf-8-sig")
 
 
 def test_a_model_that_reads_no_photo_counts_as_failed(archive, tmp_path, capsys):
