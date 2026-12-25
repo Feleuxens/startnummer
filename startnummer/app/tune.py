@@ -541,6 +541,7 @@ def tune(
     backend: str = "auto",
     answers: Path | None = None,
     numbers: set[int] | None = None,
+    without: frozenset[str] = frozenset(),
     hours: float = 3.0,
     check: bool = False,
     work_directory: Path | None = None,
@@ -552,6 +553,8 @@ def tune(
 ) -> bool:
     """Returns whether every model could run."""
     stopped = stopped or threading.Event()
+    if any(without >= {model.value for model in kind} for kind in (PersonModel, FaceModel, NumberModel)):
+        raise WorkflowError("Leave at least one model for people, faces, and numbers")
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     with TemporaryDirectory(prefix="startnummer-tune-", dir=work_directory) as directory:
         say("Unpacking the backup into a temporary folder")
@@ -570,9 +573,14 @@ def tune(
         number_sizes = sorted({*NUMBER_SIZES, current.number_image_size})
         albums = Albums(plans)
         try:
-            speed, failed = _read_all(albums, photos, partial(load, backend=backend), face_sizes, number_sizes, stopped)
+            models = {
+                model: variants
+                for model, variants in all_variants(face_sizes, number_sizes).items()
+                if model not in without
+            }
+            speed, failed = _read_all(albums, photos, partial(load, backend=backend), models, stopped)
             space = Space(face_sizes, number_sizes, any(plan.roster.team_numbers for plan in plans))
-            starts = _starts(current, failed)
+            starts = _starts(current, {*failed, *without})
             if check:
                 works = bool(starts) and all(albums.ask("try", starts)[0])
                 say("Every model works." if works and not failed else "Some models failed; see above.")
@@ -600,9 +608,8 @@ def tune(
     return not failed
 
 
-def _read_all(albums, photos, load, face_sizes, number_sizes, stopped):
+def _read_all(albums, photos, load, models, stopped):
     speed, failed = {}, {}
-    models = all_variants(face_sizes, number_sizes)
     for number, (model, variants) in enumerate(models.items(), 1):
         say(f"Model {number} of {len(models)}: {LABELS[model]}")
         started = shown = time.monotonic()
@@ -627,12 +634,12 @@ def _read_all(albums, photos, load, face_sizes, number_sizes, stopped):
     return speed, failed
 
 
-def _starts(current, failed):
+def _starts(current, unusable):
     combinations = product(PersonModel, FaceModel, NumberModel)
     return [
         current.using(person, face, number).model_copy(update={"saved": {}})
         for person, face, number in combinations
-        if not {person.value, face.value, number.value} & set(failed)
+        if not {person.value, face.value, number.value} & unusable
     ]
 
 
@@ -882,6 +889,13 @@ def add_arguments(parser):
     parser.add_argument(
         "--albums", type=album_numbers, help="Use only these albums, by their number in albums.csv, such as 1,3,15-30"
     )
+    parser.add_argument(
+        "--without",
+        action="append",
+        default=[],
+        choices=[str(model.id) for model in MODELS],
+        help="Leave out this model, for example because it is too slow; repeat for more",
+    )
     parser.add_argument("--hours", type=float, default=3.0, help="Longest search after the models finish")
     parser.add_argument("--work-directory", type=Path, help="Where to unpack the photos temporarily")
 
@@ -902,6 +916,7 @@ def main(args) -> int:
             backend=args.backend,
             answers=args.answers,
             numbers=args.albums,
+            without=frozenset(args.without),
             hours=args.hours,
             check=args.check,
             work_directory=args.work_directory,

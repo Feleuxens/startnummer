@@ -61,6 +61,17 @@ be kept for the final check. Add their numbers to the command:
 Use a new output folder to keep the earlier report. The numbers belong to this backup; after
 creating another one, run the check again to get the new list.
 
+### Leave out a model
+
+Add `--without` for a model you would never use, for example because it is too slow. Repeat it
+to leave out more:
+
+```sh
+--without ppocrv6-medium
+```
+
+`--help` lists the names of all models.
+
 ## 4. Read the report
 
 `report/report.md` shows the best settings next to your current ones. **Cost** is the work

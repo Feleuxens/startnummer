@@ -209,6 +209,16 @@ def test_uses_only_the_selected_albums_and_keeps_their_numbers(archive, tmp_path
         run(archive, output, tmp_path, numbers={1, 6})
 
 
+def test_leaves_out_unwanted_models(archive, tmp_path, capsys):
+    output = tmp_path / "report"
+    assert run(archive, output, tmp_path, without=frozenset({"rtmo-m", "ppocrv6-medium"})) is True
+    assert "Model 6 of 6" in capsys.readouterr().out
+    report = (output / "report.md").read_text()
+    assert "RTMO-s" in report and "RTMO-m" not in report and "PP-OCRv6 medium" not in report
+    with pytest.raises(WorkflowError, match="at least one model"):
+        run(archive, output, tmp_path, without=frozenset({"ppocrv6-small", "ppocrv6-medium"}))
+
+
 def test_reads_an_album_selection():
     assert command.album_numbers("1, 3,15-17") == {1, 3, 15, 16, 17}
     for wrong in ("", "0", "3-1", "1,,2", "one", "-3", "2-"):
